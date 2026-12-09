@@ -28,6 +28,18 @@ static int is_digit(unsigned char c)
     return c >= (unsigned char)'0' && c <= (unsigned char)'9';
 }
 
+static int is_known_type(char type)
+{
+    switch (type) {
+    case 'b': case 'c': case 'd': case 'e': case 'E':
+    case 'f': case 'F': case 'g': case 'G': case 'o':
+    case 's': case 'x': case 'X': case '%': case 'p':
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static format_error write_all(format_stream *stream, const char *bytes,
                               size_t length)
 {
@@ -250,7 +262,7 @@ static format_error format_integer(format_stream *stream,
     case 'd': base = 10; break;
     case 'x': base = 16; break;
     case 'X': base = 16; uppercase = 1; break;
-    default: return FORMAT_INVALID_SPEC;
+    default: return FORMAT_TYPE_MISMATCH;
     }
     if (spec->has_precision)
         return FORMAT_INVALID_SPEC;
@@ -298,6 +310,8 @@ format_error format(format_stream *stream, sized_string format_spec,
     error = parse_spec(format_spec, &spec);
     if (error != FORMAT_OK)
         return error;
+    if (spec.type != '\\0' && !is_known_type(spec.type))
+        return FORMAT_INVALID_SPEC;
 
     switch (argument->type) {
     case FORMAT_ARGUMENT_STRING:
