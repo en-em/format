@@ -310,7 +310,7 @@ format_error format(format_stream *stream, sized_string format_spec,
     error = parse_spec(format_spec, &spec);
     if (error != FORMAT_OK)
         return error;
-    if (spec.type != '\\0' && !is_known_type(spec.type))
+    if (spec.type != '\0' && !is_known_type(spec.type))
         return FORMAT_INVALID_SPEC;
 
     switch (argument->type) {
