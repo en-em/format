@@ -103,7 +103,7 @@ int main(void)
         assert(run_format("f", &arg, &sink) == FORMAT_INVALID_SPEC);
 
         arg.type = FORMAT_ARGUMENT_FLOAT;
-        assert(run_format("", &arg, &sink) == FORMAT_TYPE_MISMATCH);
+        assert(run_format("", &arg, &sink) == FORMAT_INVALID_SPEC);
 
         sink.fail = 1;
         arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
