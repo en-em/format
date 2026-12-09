@@ -44,11 +44,15 @@ static void expect(const char *spec, const format_argument *arg,
     assert(memcmp(sink.bytes, expected, expected_length) == 0);
 }
 
+#define TEST_PROGRESS(message) \
+    do { fprintf(stderr, "[format_core] %s\\n", message); fflush(stderr); } while (0)
+
 int main(void)
 {
     static const char raw[] = {'A', '\0', 'B'};
     format_argument arg;
 
+    TEST_PROGRESS("string formatting");
     arg.type = FORMAT_ARGUMENT_STRING;
     arg.value.string.begin = raw;
     arg.value.string.end = raw + sizeof raw;
@@ -56,6 +60,7 @@ int main(void)
     expect(".2s", &arg, raw, 2);
     expect("*^6s", &arg, "*A\0B**", 6);
 
+    TEST_PROGRESS("signed integer formatting");
     arg.type = FORMAT_ARGUMENT_SIGNED_INTEGER;
     arg.value.signed_integer = INTMAX_MIN;
     {
@@ -71,6 +76,7 @@ int main(void)
     expect("*^7d", &arg, "**42***", 7);
     expect("c", &arg, "*", 1);
 
+    TEST_PROGRESS("unsigned integer formatting");
     arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
     arg.value.unsigned_integer = UINTMAX_MAX;
     {
@@ -84,6 +90,7 @@ int main(void)
     expect("#X", &arg, "0XFF", 4);
     expect("+d", &arg, "+255", 4);
 
+    TEST_PROGRESS("partial stream writes");
     /* Partial writes must be retried until the complete field is emitted. */
     {
         test_sink sink = {{0}, 0, 2, 0};
@@ -95,6 +102,7 @@ int main(void)
         assert(memcmp(sink.bytes, "123456", 6) == 0);
     }
 
+    TEST_PROGRESS("error handling");
     /* Invalid specs, mismatched types, and I/O errors are reported. */
     {
         test_sink sink = {{0}, 0, 0, 0};
@@ -113,5 +121,6 @@ int main(void)
         assert(run_format("", &arg, &sink) == FORMAT_IO_ERROR);
     }
 
+    TEST_PROGRESS("complete");
     return 0;
 }
