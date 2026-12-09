@@ -312,7 +312,7 @@ format_error format(format_stream *stream, sized_string format_spec,
         return format_integer(stream, argument, &spec);
     case FORMAT_ARGUMENT_FLOAT:
     case FORMAT_ARGUMENT_POINTER:
-        return FORMAT_TYPE_MISMATCH;
+        return FORMAT_INVALID_SPEC;
     default:
         return FORMAT_TYPE_MISMATCH;
     }
