@@ -6,6 +6,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#define assert(expression) \
+    do { \
+        if (!(expression)) { \
+            fprintf(stderr, "Assertion failed: %s, file %s, line %d\n", \
+                    #expression, __FILE__, __LINE__); \
+            fflush(stderr); \
+            exit(EXIT_FAILURE); \
+        } \
+    } while (0)
+
 typedef struct test_sink {
     char bytes[256];
     size_t length;
@@ -43,19 +53,6 @@ static void expect(const char *spec, const format_argument *arg,
     assert(sink.length == expected_length);
     assert(memcmp(sink.bytes, expected, expected_length) == 0);
 }
-
-#define assert(expression) \
-    do { \
-        if (!(expression)) { \
-            fprintf(stderr, "Assertion failed: %s, file %s, line %d\n", \
-                    #expression, __FILE__, __LINE__); \
-            fflush(stderr); \
-            exit(EXIT_FAILURE); \
-        } \
-    } while (0)
-
-#define TEST_PROGRESS(message) \
-    do { fprintf(stderr, "[format_core] %s\n", message); fflush(stderr); } while (0)
 
 int main(void)
 {
