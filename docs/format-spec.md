@@ -18,7 +18,7 @@ fields such as {name} are outside this library's C API.
 
 ## Grammar
 
-The initial grammar is byte-oriented:
+The intended grammar is byte-oriented:
 
     format_spec ::= [[fill]align][sign]["z"]["#"]["0"][width][grouping]
                     ["." precision][type]
@@ -32,9 +32,26 @@ The initial grammar is byte-oriented:
     type        ::= "b" | "c" | "d" | "e" | "E" | "f" | "F" | "g" | "G"
                   | "o" | "s" | "x" | "X" | "%" | "p"
 
-Malformed or unsupported specifications produce FORMAT_INVALID_SPEC. A valid
-option used with an incompatible argument category produces
-FORMAT_TYPE_MISMATCH.
+The current implementation supports a deliberate subset of this grammar.
+Unsupported syntax is rejected with FORMAT_INVALID_SPEC. A valid option used
+with an incompatible argument category produces FORMAT_TYPE_MISMATCH.
+
+## Implemented subset
+
+The current formatter supports:
+
+- Strings: s (or the empty/default type), byte-accurate output, precision,
+  width, fill, and left/right/center alignment.
+- Signed and unsigned integers: b, c, d, o, x, X (or empty/default d).
+- Integer sign options (+, -, and space), alternate base prefixes (#), width,
+  fill, alignment, and zero padding.
+- Stream callbacks that make partial progress; the formatter retries the
+  remaining suffix.
+
+The current implementation does not yet support floating-point formatting,
+pointer formatting, digit grouping, the z flag, or locale-aware output.
+Integer precision is not supported. Internal alignment (=) is accepted for
+numeric fields. Unsupported or malformed syntax returns FORMAT_INVALID_SPEC.
 
 ## Presentation options
 
@@ -50,6 +67,10 @@ The default fill is an ASCII space.
 The fill character precedes the alignment character. Initially, fill is one
 byte. Multibyte fill sequences are a future extension.
 
+Strings default to left alignment; numbers default to right alignment.
+Center alignment puts the extra padding byte on the right when the remaining
+padding is odd.
+
 ### Sign
 
 - - shows a minus sign only for negative values (default).
@@ -61,78 +82,48 @@ A minus sign is never emitted for an unsigned integer.
 
 ### Other flags
 
-- z, for floating-point values, normalizes negative zero to positive zero
-  before presentation. It is unsupported for other categories.
-- # requests alternate form where supported, such as a base prefix for binary,
-  octal, or hexadecimal integers.
-- 0 requests zero padding. Its interaction with explicit alignment will be
-  specified and tested with the formatter implementation; it does not replace
-  the = alignment mode.
+- # requests a base prefix for binary, octal, and hexadecimal integer output.
+- 0 requests zero padding for numeric output when no explicit alignment is
+  specified. Zero padding occurs after the sign and base prefix.
+- z is reserved for future floating-point negative-zero normalization.
 
 ### Width
 
-Width is a minimum field width measured in output bytes in the initial
-implementation. It is not a maximum and does not truncate wider values.
+Width is a minimum field width measured in output bytes. It is not a maximum and
+does not truncate wider values.
 
 Byte-count width is an initial implementation choice. Keep width measurement
 separate so a future implementation can support multibyte encodings and
 display-column width.
 
-### Grouping
+### Grouping and precision
 
-- , groups decimal integer digits and the integral part of fixed-point
-  floating output in groups of three.
-- _ groups non-decimal integer digits in groups of four; decimal integers and
-  fixed-point floating output use groups of three.
+Grouping (comma and underscore) is planned but not implemented.
 
-Grouping is unsupported for strings and pointers. Comma grouping is unsupported
-for non-decimal integer bases.
-
-### Precision
-
-Precision is type-dependent:
-
-- Floating point: digits after the decimal point for f and %; digits after the
-  decimal point for e/E; significant digits for g/G, following general-format
-  rules.
-- Strings: maximum number of bytes to emit.
-- Integers: unsupported initially.
-- Pointers: unsupported.
-
-Floating-point default precision and exact rounding behavior must be documented
-and tested before that feature is considered complete.
+String precision is the maximum number of bytes emitted. Integer precision is
+not supported. Floating-point precision will be defined with floating-point
+conversions.
 
 ## Type-specific presentation
 
-| Argument category | Accepted types | Default |
-| --- | --- | --- |
-| Signed integer | b c d o x X | d |
-| Unsigned integer | b c d o x X | d |
-| Floating point | e E f F g G % | g |
-| String | s | s |
-| Pointer | p | p |
+| Argument category | Accepted types | Default | Implementation |
+| --- | --- | --- | --- |
+| Signed integer | b c d o x X | d | Implemented |
+| Unsigned integer | b c d o x X | d | Implemented |
+| Floating point | e E f F g G % | g | Planned |
+| String | s | s | Implemented |
+| Pointer | p | p | Planned |
 
 ### Integers
 
 - b: binary.
 - c: emit the integer as one byte; the value must be in the range 0..UCHAR_MAX.
 - d: decimal.
-- o: octal.
-- x/X: hexadecimal with lowercase/uppercase digits.
+- o: octal, with a 0o prefix in alternate form.
+- x/X: hexadecimal with lowercase/uppercase digits and 0x/0X alternate prefix.
 
-Integer conversion uses intmax_t and uintmax_t internally. Integer precision is
-not part of the initial specification.
-
-### Floating point
-
-- e/E: scientific notation.
-- f/F: fixed-point notation.
-- g/G: general notation.
-- %: multiply by 100 and append a percent sign.
-
-The argument is stored as long double. Initial output is locale-independent.
-The n type is reserved for possible future locale-aware numeric presentation
-and is unsupported for now.
+Integer conversion uses intmax_t and uintmax_t. Signed minimum values are
+converted without overflowing signed arithmetic.
 
 ### Strings
 
@@ -140,11 +131,14 @@ s emits the byte range represented by sized_string. The range is half-open,
 need not be NUL-terminated, and may contain embedded NUL bytes. String
 precision limits the number of bytes emitted.
 
-### Pointers
+### Planned floating-point and pointer behavior
 
-p is a library extension for pointers. It emits lowercase hexadecimal with a
-0x prefix; a null pointer is represented as 0x0. The implementation may use
-uintptr_t when available.
+Floating-point types e/E, f/F, g/G, and % are planned. The argument is stored as
+long double. Initial output is intended to be locale-independent. The n type
+is reserved for possible future locale-aware numeric presentation.
+
+The p pointer extension is planned to emit lowercase hexadecimal with a 0x
+prefix; null is intended to be represented as 0x0.
 
 ## Errors
 
@@ -154,8 +148,8 @@ The internal formatter returns one of:
 - FORMAT_INVALID_SPEC: malformed or unsupported format specification.
 - FORMAT_TYPE_MISMATCH: a valid option is incompatible with the argument
   category.
-- FORMAT_RANGE_ERROR: a value or requested precision is outside the supported
-  range.
+- FORMAT_RANGE_ERROR: a value or requested precision is outside the
+  supported range.
 - FORMAT_IO_ERROR: the stream callback reports an error or makes no progress
   while bytes remain.
 
@@ -172,5 +166,4 @@ an I/O error.
 - Keep formatting settings/context separate from parsing so future locale
   support can be added without redesigning the public argument model.
 - The initial implementation is byte-oriented and locale-independent.
-- Reserve n for future locale-aware numeric formatting and reject it for now.
 - Leave room for multibyte fill sequences and Unicode/display-width measurement.
