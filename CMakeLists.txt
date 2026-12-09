@@ -32,4 +32,7 @@ if(FORMAT_BUILD_TESTS)
     target_include_directories(format_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(format_test PRIVATE format)
     add_test(NAME format_core COMMAND format_test)
+
+    # Prevent a broken test from hanging CI indefinitely.
+    set_tests_properties(format_public_api format_core PROPERTIES TIMEOUT 30)
 endif()
