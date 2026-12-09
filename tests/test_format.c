@@ -4,6 +4,7 @@
 #include <inttypes.h>
 #include <limits.h>
 #include <string.h>
+#include <stdio.h>
 
 typedef struct test_sink {
     char bytes[256];
@@ -66,7 +67,7 @@ int main(void)
     expect("+d", &arg, "-42", 3);
     expect("#x", &arg, "-0x2a", 5);
     arg.value.signed_integer = 42;
-    expect("+#08x", &arg, "+0x002a", 7);
+    expect("+#08x", &arg, "+0x0002a", 8);
     expect("*^7d", &arg, "**42***", 7);
     expect("c", &arg, "*", 1);
 
