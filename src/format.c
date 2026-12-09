@@ -1,0 +1,319 @@
+#include "internal.h"
+
+#include <limits.h>
+#include <stdint.h>
+
+typedef enum alignment {
+    ALIGN_DEFAULT,
+    ALIGN_LEFT,
+    ALIGN_RIGHT,
+    ALIGN_CENTER,
+    ALIGN_INTERNAL
+} alignment;
+
+typedef struct parsed_spec {
+    unsigned char fill;
+    alignment align;
+    char sign;
+    int alternate;
+    int zero;
+    size_t width;
+    int has_precision;
+    size_t precision;
+    char type;
+} parsed_spec;
+
+static int is_digit(unsigned char c)
+{
+    return c >= (unsigned char)'0' && c <= (unsigned char)'9';
+}
+
+static format_error write_all(format_stream *stream, const char *bytes,
+                              size_t length)
+{
+    size_t offset = 0;
+
+    while (offset < length) {
+        size_t consumed;
+        if (stream->write == NULL)
+            return FORMAT_IO_ERROR;
+        consumed = stream->write(stream->data, bytes + offset, length - offset);
+        if (consumed == SIZE_MAX || consumed == 0 ||
+            consumed > length - offset)
+            return FORMAT_IO_ERROR;
+        offset += consumed;
+    }
+    return FORMAT_OK;
+}
+
+static format_error parse_number(sized_string spec, size_t *position,
+                                 size_t *value)
+{
+    size_t n = 0;
+    size_t start = *position;
+
+    while (*position < (size_t)(spec.end - spec.begin) &&
+           is_digit((unsigned char)spec.begin[*position])) {
+        unsigned int digit = (unsigned int)(spec.begin[*position] - '0');
+        if (n > (SIZE_MAX - digit) / 10)
+            return FORMAT_RANGE_ERROR;
+        n = n * 10 + digit;
+        ++*position;
+    }
+    if (*position == start)
+        return FORMAT_INVALID_SPEC;
+    *value = n;
+    return FORMAT_OK;
+}
+
+static format_error parse_spec(sized_string spec, parsed_spec *out)
+{
+    size_t length, i = 0;
+    format_error error;
+
+    if (spec.begin == NULL || spec.end == NULL)
+        return FORMAT_INVALID_SPEC;
+    if (spec.end < spec.begin)
+        return FORMAT_INVALID_SPEC;
+    length = (size_t)(spec.end - spec.begin);
+
+    out->fill = (unsigned char)' ';
+    out->align = ALIGN_DEFAULT;
+    out->sign = '-';
+    out->alternate = 0;
+    out->zero = 0;
+    out->width = 0;
+    out->has_precision = 0;
+    out->precision = 0;
+    out->type = '\0';
+
+    if (i + 1 < length &&
+        (spec.begin[i + 1] == '<' || spec.begin[i + 1] == '>' ||
+         spec.begin[i + 1] == '^' || spec.begin[i + 1] == '=')) {
+        out->fill = (unsigned char)spec.begin[i++];
+    }
+    if (i < length) {
+        switch (spec.begin[i]) {
+        case '<': out->align = ALIGN_LEFT; ++i; break;
+        case '>': out->align = ALIGN_RIGHT; ++i; break;
+        case '^': out->align = ALIGN_CENTER; ++i; break;
+        case '=': out->align = ALIGN_INTERNAL; ++i; break;
+        default: break;
+        }
+    }
+    if (i < length && (spec.begin[i] == '+' || spec.begin[i] == '-' ||
+                       spec.begin[i] == ' ')) {
+        out->sign = spec.begin[i++];
+    }
+    if (i < length && spec.begin[i] == '#') {
+        out->alternate = 1;
+        ++i;
+    }
+    if (i < length && spec.begin[i] == '0') {
+        out->zero = 1;
+        ++i;
+    }
+    if (i < length && is_digit((unsigned char)spec.begin[i])) {
+        error = parse_number(spec, &i, &out->width);
+        if (error != FORMAT_OK)
+            return error;
+    }
+    if (i < length && spec.begin[i] == '.') {
+        ++i;
+        out->has_precision = 1;
+        error = parse_number(spec, &i, &out->precision);
+        if (error != FORMAT_OK)
+            return error;
+    }
+    if (i < length)
+        out->type = spec.begin[i++];
+    if (i != length)
+        return FORMAT_INVALID_SPEC;
+    return FORMAT_OK;
+}
+
+static size_t unsigned_digits(uintmax_t value, unsigned int base,
+                              int uppercase, char *buffer)
+{
+    const char *digits = uppercase ? "0123456789ABCDEF" : "0123456789abcdef";
+    size_t n = 0;
+
+    do {
+        buffer[n++] = digits[value % base];
+        value /= base;
+    } while (value != 0);
+    return n;
+}
+
+static format_error emit_field(format_stream *stream, const char *prefix,
+                               size_t prefix_length, const char *body,
+                               size_t body_length, const parsed_spec *spec,
+                               int numeric)
+{
+    size_t total = prefix_length + body_length;
+    size_t padding = spec->width > total ? spec->width - total : 0;
+    alignment align = spec->align;
+    char fill = (char)spec->fill;
+    format_error error;
+    size_t left = 0, right = 0;
+
+    if (align == ALIGN_DEFAULT)
+        align = numeric ? ALIGN_RIGHT : ALIGN_LEFT;
+    if (spec->zero && numeric && spec->align == ALIGN_DEFAULT) {
+        align = ALIGN_INTERNAL;
+        fill = '0';
+    }
+    if (align == ALIGN_LEFT)
+        right = padding;
+    else if (align == ALIGN_CENTER) {
+        left = padding / 2;
+        right = padding - left;
+    } else if (align == ALIGN_INTERNAL) {
+        /* Internal padding belongs after the sign/base prefix. */
+    } else {
+        left = padding;
+    }
+
+    while (left-- > 0) {
+        error = write_all(stream, &fill, 1);
+        if (error != FORMAT_OK) return error;
+    }
+    if (prefix_length != 0) {
+        error = write_all(stream, prefix, prefix_length);
+        if (error != FORMAT_OK) return error;
+    }
+    if (align == ALIGN_INTERNAL) {
+        while (padding-- > 0) {
+            error = write_all(stream, &fill, 1);
+            if (error != FORMAT_OK) return error;
+        }
+    }
+    error = write_all(stream, body, body_length);
+    if (error != FORMAT_OK) return error;
+    while (right-- > 0) {
+        error = write_all(stream, &fill, 1);
+        if (error != FORMAT_OK) return error;
+    }
+    return FORMAT_OK;
+}
+
+static format_error format_string(format_stream *stream, sized_string value,
+                                  const parsed_spec *spec)
+{
+    size_t length, emit_length;
+    if (value.begin == NULL || value.end == NULL || value.end < value.begin)
+        return FORMAT_RANGE_ERROR;
+    length = (size_t)(value.end - value.begin);
+    emit_length = length;
+    if (spec->has_precision && spec->precision < emit_length)
+        emit_length = spec->precision;
+    return emit_field(stream, "", 0, value.begin, emit_length, spec, 0);
+}
+
+static format_error format_integer(format_stream *stream,
+                                   const format_argument *argument,
+                                   const parsed_spec *spec)
+{
+    char reversed[sizeof(uintmax_t) * CHAR_BIT + 1];
+    char body[sizeof(uintmax_t) * CHAR_BIT + 1];
+    char prefix[3];
+    size_t digits, prefix_length = 0, i;
+    uintmax_t magnitude;
+    unsigned int base = 10;
+    char type = spec->type;
+    int negative = 0, uppercase = 0;
+    int is_signed = argument->type == FORMAT_ARGUMENT_SIGNED_INTEGER;
+
+    if (type == '\0') type = 'd';
+    if (type == 'c') {
+        unsigned char c;
+        if (spec->sign != '-' || spec->alternate || spec->zero ||
+            spec->has_precision || spec->align == ALIGN_INTERNAL)
+            return FORMAT_TYPE_MISMATCH;
+        if (is_signed) {
+            intmax_t v = argument->value.signed_integer;
+            if (v < 0 || (uintmax_t)v > UCHAR_MAX)
+                return FORMAT_RANGE_ERROR;
+            c = (unsigned char)v;
+        } else {
+            uintmax_t v = argument->value.unsigned_integer;
+            if (v > UCHAR_MAX) return FORMAT_RANGE_ERROR;
+            c = (unsigned char)v;
+        }
+        body[0] = (char)c;
+        return emit_field(stream, "", 0, body, 1, spec, 0);
+    }
+
+    switch (type) {
+    case 'b': base = 2; break;
+    case 'o': base = 8; break;
+    case 'd': base = 10; break;
+    case 'x': base = 16; break;
+    case 'X': base = 16; uppercase = 1; break;
+    default: return FORMAT_INVALID_SPEC;
+    }
+    if (spec->has_precision)
+        return FORMAT_INVALID_SPEC;
+
+    if (is_signed) {
+        intmax_t value = argument->value.signed_integer;
+        if (value < 0) {
+            negative = 1;
+            magnitude = (uintmax_t)(-(value + 1)) + 1;
+        } else {
+            magnitude = (uintmax_t)value;
+        }
+    } else {
+        magnitude = argument->value.unsigned_integer;
+    }
+
+    digits = unsigned_digits(magnitude, base, uppercase, reversed);
+    for (i = 0; i < digits; ++i)
+        body[i] = reversed[digits - i - 1];
+
+    if (negative)
+        prefix[prefix_length++] = '-';
+    else if (spec->sign == '+')
+        prefix[prefix_length++] = '+';
+    else if (spec->sign == ' ')
+        prefix[prefix_length++] = ' ';
+
+    if (spec->alternate && base != 10) {
+        prefix[prefix_length++] = '0';
+        prefix[prefix_length++] = base == 2 ? (uppercase ? 'B' : 'b')
+                              : base == 8 ? 'o'
+                              : (uppercase ? 'X' : 'x');
+    }
+    return emit_field(stream, prefix, prefix_length, body, digits, spec, 1);
+}
+
+format_error format(format_stream *stream, sized_string format_spec,
+                    const format_argument *argument)
+{
+    parsed_spec spec;
+    format_error error;
+
+    if (stream == NULL || stream->write == NULL || argument == NULL)
+        return FORMAT_IO_ERROR;
+    error = parse_spec(format_spec, &spec);
+    if (error != FORMAT_OK)
+        return error;
+
+    switch (argument->type) {
+    case FORMAT_ARGUMENT_STRING:
+        if (spec.type != '\0' && spec.type != 's')
+            return FORMAT_TYPE_MISMATCH;
+        if (spec.sign != '-' || spec.alternate || spec.zero ||
+            spec.align == ALIGN_INTERNAL)
+            return FORMAT_TYPE_MISMATCH;
+        return format_string(stream, argument->value.string, &spec);
+    case FORMAT_ARGUMENT_SIGNED_INTEGER:
+    case FORMAT_ARGUMENT_UNSIGNED_INTEGER:
+        return format_integer(stream, argument, &spec);
+    case FORMAT_ARGUMENT_FLOAT:
+    case FORMAT_ARGUMENT_POINTER:
+        return FORMAT_TYPE_MISMATCH;
+    default:
+        return FORMAT_TYPE_MISMATCH;
+    }
+}
