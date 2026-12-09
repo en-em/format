@@ -1,10 +1,10 @@
 #include "internal.h"
 
-#include <assert.h>
 #include <inttypes.h>
 #include <limits.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 typedef struct test_sink {
     char bytes[256];
@@ -95,7 +95,8 @@ int main(void)
     {
         test_sink sink = {{0}, 0, 2, 0};
         format_stream stream = { &sink, sink_write };
-        sized_string spec = { "d", "d" + 1 };
+        static const char spec_text[] = "d";
+        sized_string spec = { spec_text, spec_text + sizeof spec_text - 1 };
         arg.value.unsigned_integer = 123456;
         assert(format(&stream, spec, &arg) == FORMAT_OK);
         assert(sink.length == 6);
