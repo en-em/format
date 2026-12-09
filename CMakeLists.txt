@@ -5,6 +5,12 @@ project(format VERSION 0.1.0
     LANGUAGES C
 )
 
+if(MSVC)
+    add_compile_options(/W4 /WX)
+elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-Wall -Wextra -Wpedantic -Werror)
+endif()
+
 add_library(format STATIC
     src/format.c
 )
@@ -16,9 +22,6 @@ target_include_directories(format
 )
 target_compile_features(format PUBLIC c_std_11)
 
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(format PRIVATE -Wall -Wextra -Wpedantic)
-endif()
 
 option(FORMAT_BUILD_TESTS "Build format tests" ON)
 if(FORMAT_BUILD_TESTS)
