@@ -100,7 +100,9 @@ int main(void)
         test_sink sink = {{0}, 0, 0, 0};
         assert(run_format(",", &arg, &sink) == FORMAT_INVALID_SPEC);
         assert(run_format(".s", &arg, &sink) == FORMAT_INVALID_SPEC);
-        assert(run_format("f", &arg, &sink) == FORMAT_INVALID_SPEC);
+        assert(run_format("f", &arg, &sink) == FORMAT_TYPE_MISMATCH);
+        assert(run_format("q", &arg, &sink) == FORMAT_INVALID_SPEC);
+        assert(run_format("s", &arg, &sink) == FORMAT_TYPE_MISMATCH);
 
         arg.type = FORMAT_ARGUMENT_FLOAT;
         assert(run_format("", &arg, &sink) == FORMAT_INVALID_SPEC);
