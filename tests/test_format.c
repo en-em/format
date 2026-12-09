@@ -16,6 +16,9 @@
         } \
     } while (0)
 
+#define TEST_PROGRESS(message) \
+    do { fprintf(stderr, "[format_core] %s\n", message); fflush(stderr); } while (0)
+
 typedef struct test_sink {
     char bytes[256];
     size_t length;
