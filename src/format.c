@@ -222,6 +222,19 @@ static format_error format_string(format_stream *stream, sized_string value,
     return emit_field(stream, "", 0, value.begin, emit_length, spec, 0);
 }
 
+static format_error format_character(format_stream *stream,
+                                     unsigned char character,
+                                     const parsed_spec *spec)
+{
+    char body = (char)character;
+
+    if ((spec->type != '\0' && spec->type != 'c') ||
+        spec->sign != '-' || spec->alternate || spec->zero ||
+        spec->has_precision || spec->align == ALIGN_INTERNAL)
+        return FORMAT_TYPE_MISMATCH;
+    return emit_field(stream, "", 0, &body, 1, spec, 0);
+}
+
 static format_error format_integer(format_stream *stream,
                                    const format_argument *argument,
                                    const parsed_spec *spec)
@@ -321,6 +334,8 @@ format_error format(format_stream *stream, sized_string format_spec,
             spec.align == ALIGN_INTERNAL)
             return FORMAT_TYPE_MISMATCH;
         return format_string(stream, argument->value.string, &spec);
+    case FORMAT_ARGUMENT_CHARACTER:
+        return format_character(stream, argument->value.character, &spec);
     case FORMAT_ARGUMENT_SIGNED_INTEGER:
     case FORMAT_ARGUMENT_UNSIGNED_INTEGER:
         return format_integer(stream, argument, &spec);
