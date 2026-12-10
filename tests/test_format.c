@@ -1,3 +1,7 @@
+#if !defined(_WIN32) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 700
+#endif
+
 #include "internal.h"
 
 #include <inttypes.h>
@@ -5,6 +9,8 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
+#include <locale.h>
 
 #define assert(expression) \
     do { \
@@ -19,6 +25,8 @@
 #define TEST_PROGRESS(message) \
     do { fprintf(stderr, "[format_core] %s\n", message); fflush(stderr); } while (0)
 
+static int sink_saw_comma_locale;
+
 typedef struct test_sink {
     char bytes[256];
     size_t length;
@@ -30,6 +38,14 @@ static size_t sink_write(void *data, const char *bytes, size_t max_length)
 {
     test_sink *sink = (test_sink *)data;
     size_t count = max_length;
+#if !defined(_WIN32)
+    {
+        const struct lconv *locale_data = localeconv();
+        if (locale_data != NULL && locale_data->decimal_point != NULL &&
+            locale_data->decimal_point[0] == ',')
+            sink_saw_comma_locale = 1;
+    }
+#endif
     if (sink->fail) return SIZE_MAX;
     if (sink->max_chunk != 0 && count > sink->max_chunk)
         count = sink->max_chunk;
@@ -127,6 +143,61 @@ int main(void)
     expect("#.0x", &arg, "0x", 2);
     arg.value.unsigned_integer = 255;
 
+
+    TEST_PROGRESS("floating-point formatting");
+    arg.type = FORMAT_ARGUMENT_FLOAT;
+    arg.value.floating = 1.25L;
+    expect("", &arg, "1.25", 4);
+    expect("f", &arg, "1.250000", 8);
+    expect(".2f", &arg, "1.25", 4);
+    expect("e", &arg, "1.250000e+00", 12);
+    expect("E", &arg, "1.250000E+00", 12);
+    expect("G", &arg, "1.25", 4);
+    expect("+f", &arg, "+1.250000", 9);
+    expect(" f", &arg, " 1.250000", 9);
+    expect("#.0f", &arg, "1.", 2);
+    expect("010.2f", &arg, "0000001.25", 10);
+    expect("*=+10.2f", &arg, "+*****1.25", 10);
+    expect(".1%", &arg, "125.0%", 6);
+    arg.value.floating = -0.0L;
+    expect("f", &arg, "-0.000000", 9);
+    arg.value.floating = (long double)INFINITY;
+    expect("g", &arg, "inf", 3);
+    arg.value.floating = (long double)NAN;
+    expect("g", &arg, "nan", 3);
+    arg.value.floating = 1.25L;
+
+#if !defined(_WIN32)
+    /* When an installed comma-decimal locale is available, verify that the
+     * conversion still uses '.', while the stream callback sees the caller's
+     * original thread locale. */
+    {
+        static const char *const locale_names[] = {
+            "de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "fr_FR.utf8",
+            "de_DE", "fr_FR"
+        };
+        locale_t comma_locale = (locale_t)0;
+        locale_t previous_locale;
+        size_t i;
+
+        for (i = 0; i < sizeof locale_names / sizeof locale_names[0]; ++i) {
+            comma_locale = newlocale(LC_NUMERIC_MASK, locale_names[i],
+                                     (locale_t)0);
+            if (comma_locale != (locale_t)0)
+                break;
+        }
+        if (comma_locale != (locale_t)0) {
+            previous_locale = uselocale(comma_locale);
+            assert(previous_locale != (locale_t)0);
+            sink_saw_comma_locale = 0;
+            expect("f", &arg, "1.250000", 8);
+            assert(sink_saw_comma_locale);
+            assert(uselocale(previous_locale) != (locale_t)0);
+            freelocale(comma_locale);
+        }
+    }
+#endif
+
     TEST_PROGRESS("partial stream writes");
     /* Partial writes must be retried until the complete field is emitted. */
     {
@@ -146,12 +217,15 @@ int main(void)
         test_sink sink = {{0}, 0, 0, 0};
         assert(run_format(",", &arg, &sink) == FORMAT_INVALID_SPEC);
         assert(run_format(".s", &arg, &sink) == FORMAT_INVALID_SPEC);
+        arg.type = FORMAT_ARGUMENT_SIGNED_INTEGER;
+        arg.value.signed_integer = 1;
         assert(run_format("f", &arg, &sink) == FORMAT_TYPE_MISMATCH);
+        assert(run_format(".8192f", &arg, &sink) == FORMAT_INVALID_SPEC);
         assert(run_format("q", &arg, &sink) == FORMAT_INVALID_SPEC);
         assert(run_format("s", &arg, &sink) == FORMAT_TYPE_MISMATCH);
 
         arg.type = FORMAT_ARGUMENT_FLOAT;
-        assert(run_format("", &arg, &sink) == FORMAT_INVALID_SPEC);
+        assert(run_format("", &arg, &sink) == FORMAT_OK);
 
         sink.fail = 1;
         arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
