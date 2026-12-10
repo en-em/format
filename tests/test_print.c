@@ -4,6 +4,17 @@
 #include <stdio.h>
 
 typedef struct test_sink { char bytes[64]; size_t length; size_t chunk; } test_sink;
+
+static FILE *open_test_file(void)
+{
+#if defined(_MSC_VER)
+    FILE *file = NULL;
+    if (tmpfile_s(&file) != 0) return NULL;
+    return file;
+#else
+    return tmpfile();
+#endif
+}
 static size_t test_write(void *data, const char *p, size_t n)
 {
     test_sink *s=(test_sink *)data;
@@ -55,7 +66,7 @@ int main(void)
     assert(n==4 && sink.length==4 && memcmp(sink.bytes,"ab:7",4)==0);
 
     {
-        FILE *f=tmpfile();
+        FILE *f=open_test_file();
         char readback[16]={0};
         assert(f!=NULL);
         n=fmt_fprintf(f,"{} {}", "file", 9);
@@ -74,7 +85,7 @@ int main(void)
 
         /* A null format string is invalid when the destination is valid. */
         assert(fmt_printf(null_format) == -(int)FORMAT_INVALID_SPEC);
-        file = tmpfile();
+        file = open_test_file();
         assert(file != NULL);
         assert(fmt_fprintf(file, null_format) == -(int)FORMAT_INVALID_SPEC);
         fclose(file);
@@ -114,7 +125,7 @@ int main(void)
                -(int)FORMAT_MISSING_ARGUMENT);
         assert(strcmp(buffer, "prefix ") == 0);
 
-        file = tmpfile();
+        file = open_test_file();
         assert(file != NULL);
         assert(fmt_fprintf(file, "prefix {} suffix") ==
                -(int)FORMAT_MISSING_ARGUMENT);
