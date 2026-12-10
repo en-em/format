@@ -189,7 +189,7 @@ an I/O error.
 - Keep digit grouping and decimal-separator policy separate from conversion.
 - Floating-point conversion uses a cached C numeric locale. POSIX temporarily
   selects it with uselocale() only around snprintf(); Windows passes it
-  directly to _snprintf_l(). The locale object is retained for the lifetime
+  directly to _snprintf_s_l(). The locale object is retained for the lifetime
   of the process.
 - Keep formatting settings/context separate from parsing so future locale
   support can be added without redesigning the public argument model.
