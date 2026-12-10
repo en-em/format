@@ -1,30 +1,81 @@
 # format
 
-A Python-style formatting library for C.
+**format** is a small C11 formatting library with a Python-style replacement
+field syntax. It supports strings, integers, floating-point values, pointers,
+and output to standard output, `FILE *`, bounded buffers, or caller-provided
+streams.
 
-The project is being developed incrementally. The public argument model uses a
-tagged union of fundamental value categories, and the formatting core writes
-through a caller-provided stream callback.
+The project implements a deliberate subset of the format specification
+language. See [the format specification](docs/format-spec.md) for the exact
+implemented behavior and features that remain planned.
 
-See [the format specification](docs/format-spec.md) for the supported subset
-and planned features.
+## Requirements
+
+- CMake 3.16 or newer
+- A C11 compiler
 
 ## Build and test
 
-Requires CMake 3.16+ and a C11 compiler.
+From the repository root:
 
-    cmake -S . -B build
-    cmake --build build
-    ctest --test-dir build --output-on-failure
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+## Quick example
+
+Include `format/print.h`. The public macros convert ordinary C arguments
+automatically; you do not need to call `FORMAT_ARG` yourself.
+
+```c
+#include <format/print.h>
+
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    char message[64];
+
+    if (fmt_printf("Hello, {}! The answer is {}.\n", "world", 42) < 0) {
+        return 1;
+    }
+
+    if (fmt_snprintf(message, sizeof message, "User: {:>8s}", "Ada") < 0) {
+        return 1;
+    }
+
+    if (strcmp(message, "User:      Ada") != 0) {
+        return 1;
+    }
+
+    puts(message);
+    return 0;
+}
+```
+
+The first call writes to `stdout`. The second formats into a bounded buffer;
+its return value is the number of bytes that would have been written, excluding
+the terminating NUL. The `{:>8s}` field right-aligns the string in a minimum
+field width of eight bytes.
+
+The same public header provides `fmt_fprintf(FILE *, ...)` and
+`fmt_streamprintf(format_stream *, ...)`.
+
+The example above is built and run as part of the project's CTest suite.
 
 ## Install and use with CMake
 
 Install the library and public headers to a prefix:
 
-    cmake --install build --prefix <install-prefix>
+```sh
+cmake --install build --prefix <install-prefix>
+```
 
-A downstream CMake project can then locate the package and link the exported
-`format::format` target:
+A downstream CMake project can locate the installed package and link the
+exported `format::format` target:
 
 ```cmake
 find_package(format CONFIG REQUIRED)
@@ -36,12 +87,36 @@ target_link_libraries(my_app PRIVATE format::format)
 When the package is installed to a non-standard prefix, pass that prefix when
 configuring the downstream project:
 
-    cmake -S . -B build -DCMAKE_PREFIX_PATH=<install-prefix>
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH=<install-prefix>
+```
 
-The installed package provides the public headers under `include/format`,
-the static library, and CMake package configuration files. Internal headers
-and implementation files are not installed.
+The installed package provides public headers under `include/format`, the
+static library, and CMake package configuration files. Internal headers and
+implementation files are not installed.
 
-## Development
+## Supported formatting
 
-Work is done on feature branches and proposed to `main` through pull requests.
+The current implementation includes:
+
+- Strings with byte-based precision, width, fill, and alignment.
+- Signed and unsigned integers in binary, character, decimal, octal, and
+  hexadecimal forms, including sign, alternate form, and precision.
+- Floating-point values using `e`, `E`, `f`, `F`, `g`, `G`, and percent
+  conversions. Conversion is independent of the active numeric locale.
+- Hexadecimal pointer formatting.
+- Automatic and positional replacement fields, escaped braces, and the four
+  public output macros.
+
+Digit grouping, locale-aware numeric separators, and UTF-8/code-point-aware
+width and precision are not implemented yet. The specification document
+distinguishes implemented behavior from reserved or planned extensions.
+
+## CI
+
+The GitHub Actions matrix builds and tests with:
+
+- GCC on Linux
+- Clang on Linux
+- Clang on macOS
+- MSVC on Windows
