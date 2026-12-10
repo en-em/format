@@ -43,15 +43,19 @@ The current formatter supports:
 - Strings: s (or the empty/default type), byte-accurate output, precision,
   width, fill, and left/right/center alignment.
 - Signed and unsigned integers: b, c, d, o, x, X (or empty/default d).
-- Integer sign options (+, -, and space), alternate base prefixes (#), width,
-  fill, alignment, zero padding, and precision as a minimum digit count.
+- Floating-point values: e, E, f, F, g, G, and % (or empty/default g).
+- Integer and floating-point sign options (+, -, and space), alternate form
+  (#), width, fill, alignment, and zero padding.
+- Integer precision as a minimum digit count and floating-point precision
+  according to the selected conversion.
 - Stream callbacks that make partial progress; the formatter retries the
   remaining suffix.
 
-The current implementation does not yet support floating-point formatting,
-pointer formatting, digit grouping, the z flag, or locale-aware output.
-Internal alignment (=) is supported for integer fields. Unsupported or
-malformed syntax returns FORMAT_INVALID_SPEC.
+The current implementation does not yet support pointer formatting, digit
+grouping, or the z flag. Floating-point conversion is independent of the
+process and calling-thread numeric locales: it uses the C numeric locale only
+while converting the number, then restores the caller's locale before writing
+to the stream. Unsupported or malformed syntax returns FORMAT_INVALID_SPEC.
 
 ## Presentation options
 
@@ -78,14 +82,18 @@ padding is odd.
 - A space uses a leading space for nonnegative values and a minus for negatives.
 
 For unsigned integers, plus and space are meaningful for nonnegative values.
-A minus sign is never emitted for an unsigned integer.
+A minus sign is never emitted for an unsigned integer. Floating-point values
+use the sign of the converted value, including negative zero.
 
 ### Other flags
 
 - # requests a base prefix for binary, octal, and hexadecimal integer output.
-- 0 requests zero padding for integer output when no explicit alignment is
-  specified. Zero padding occurs after the sign and base prefix. If precision
-  is specified, the 0 flag is ignored.
+  For floating-point output it forces a decimal point and, with g/G, retains
+  trailing zeroes.
+- 0 requests zero padding for numeric output when no explicit alignment is
+  specified. Zero padding occurs after the sign. For integers, the 0 flag is
+  ignored when precision is specified; for floating-point values it continues
+  to control width padding.
 - z is reserved for future floating-point negative-zero normalization.
 
 ### Width
@@ -105,8 +113,10 @@ String precision is the maximum number of bytes emitted. Integer precision is
 the minimum number of digits, excluding any sign or base prefix. Leading zeroes
 are added when needed; a precision of zero suppresses the digits when the value
 is zero. Integer precision disables the 0 flag, so width padding remains
-separate from precision zeroes. Floating-point precision will be defined with
-floating-point conversions.
+separate from precision zeroes. Floating-point precision is the precision passed to the underlying C
+conversion: digits after the decimal point for e/E/f/F/%, and significant
+digits for g/G. The default precision is 6. For g/G, a precision of zero is treated
+as one significant digit, as specified by the C conversion functions.
 
 ## Type-specific presentation
 
@@ -114,7 +124,7 @@ floating-point conversions.
 | --- | --- | --- | --- |
 | Signed integer | b c d o x X | d | Implemented |
 | Unsigned integer | b c d o x X | d | Implemented |
-| Floating point | e E f F g G % | g | Planned |
+| Floating point | e E f F g G % | g | Implemented |
 | String | s | s | Implemented |
 | Pointer | p | p | Planned |
 
@@ -135,11 +145,19 @@ s emits the byte range represented by sized_string. The range is half-open,
 need not be NUL-terminated, and may contain embedded NUL bytes. String
 precision limits the number of bytes emitted.
 
-### Planned floating-point and pointer behavior
+### Floating-point formatting
 
-Floating-point types e/E, f/F, g/G, and % are planned. The argument is stored as
-long double. Initial output is intended to be locale-independent. The n type
-is reserved for possible future locale-aware numeric presentation.
+Floating-point types e/E, f/F, g/G, and % are implemented. The argument is
+stored as long double. The default type is g. The % type multiplies the value
+by 100, formats it using fixed-point notation, and appends a percent sign.
+Floating-point conversion uses the C numeric locale regardless of the
+process/thread locale. The locale override is limited to the conversion call;
+stream callbacks run after the caller's locale has been restored. A bounded
+intermediate buffer is used, so excessively large precision or output returns
+FORMAT_RANGE_ERROR. The n type is reserved for possible future locale-aware
+numeric presentation.
+
+### Planned pointer behavior
 
 The p pointer extension is planned to emit lowercase hexadecimal with a 0x
 prefix; null is intended to be represented as 0x0.
@@ -154,6 +172,8 @@ The internal formatter returns one of:
   category.
 - FORMAT_RANGE_ERROR: a value or requested precision is outside the
   supported range.
+- FORMAT_LOCALE_ERROR: the C numeric locale could not be initialized or
+  selected for floating-point conversion.
 - FORMAT_IO_ERROR: the stream callback reports an error or makes no progress
   while bytes remain.
 
@@ -167,6 +187,10 @@ an I/O error.
 - Bounded stack buffers are acceptable for intermediate conversions.
 - Separate byte emission from character interpretation and width measurement.
 - Keep digit grouping and decimal-separator policy separate from conversion.
+- Floating-point conversion uses a cached C numeric locale. POSIX temporarily
+  selects it with uselocale() only around snprintf(); Windows passes it
+  directly to _snprintf_s_l(). The locale object is retained for the lifetime
+  of the process.
 - Keep formatting settings/context separate from parsing so future locale
   support can be added without redesigning the public argument model.
 - The initial implementation is byte-oriented and locale-independent.

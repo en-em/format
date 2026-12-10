@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "float_locale.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -391,6 +392,74 @@ static format_error format_integer(format_stream *stream,
                               precision_zeros, body, digits, spec);
 }
 
+#define FORMAT_FLOAT_BUFFER_SIZE 8192
+
+static format_error format_float(format_stream *stream,
+                                 const format_argument *argument,
+                                 const parsed_spec *spec)
+{
+    char buffer[FORMAT_FLOAT_BUFFER_SIZE];
+    char format_text[8];
+    char prefix[1];
+    const char *body = buffer;
+    size_t format_length = 0, body_length;
+    size_t precision;
+    char conversion = spec->type == '\0' ? 'g' : spec->type;
+    int result;
+    long double value = argument->value.floating;
+
+    if (conversion == '%') {
+        value *= 100.0L;
+        conversion = 'f';
+    }
+
+    if (spec->has_precision)
+        precision = spec->precision;
+    else
+        precision = 6;
+
+    /* printf takes precision as int, and the intermediate output is bounded. */
+    if (precision > (size_t)INT_MAX ||
+        precision >= FORMAT_FLOAT_BUFFER_SIZE)
+        return FORMAT_RANGE_ERROR;
+
+    format_text[format_length++] = '%';
+    if (spec->alternate)
+        format_text[format_length++] = '#';
+    if (spec->sign == '+' || spec->sign == ' ')
+        format_text[format_length++] = spec->sign;
+    format_text[format_length++] = '.';
+    format_text[format_length++] = '*';
+    format_text[format_length++] = 'L';
+    format_text[format_length++] = conversion;
+    format_text[format_length] = '\0';
+
+    result = format_snprintf_c_locale(buffer, sizeof buffer, format_text,
+                                      (int)precision, value);
+    if (result == -2)
+        return FORMAT_LOCALE_ERROR;
+    if (result < 0 || (size_t)result >= sizeof buffer)
+        return FORMAT_RANGE_ERROR;
+
+    body_length = (size_t)result;
+    if (body_length != 0 &&
+        (buffer[0] == '-' || buffer[0] == '+' || buffer[0] == ' ')) {
+        prefix[0] = buffer[0];
+        ++body;
+        --body_length;
+    }
+
+    if (spec->type == '%') {
+        if ((size_t)(body - buffer) + body_length + 1 >= sizeof buffer)
+            return FORMAT_RANGE_ERROR;
+        buffer[(size_t)(body - buffer) + body_length] = '%';
+        ++body_length;
+    }
+
+    return emit_field(stream, body == buffer ? "" : prefix,
+                      body == buffer ? 0 : 1, body, body_length, spec, 1);
+}
+
 format_error format(format_stream *stream, sized_string format_spec,
                     const format_argument *argument)
 {
@@ -419,6 +488,11 @@ format_error format(format_stream *stream, sized_string format_spec,
     case FORMAT_ARGUMENT_UNSIGNED_INTEGER:
         return format_integer(stream, argument, &spec);
     case FORMAT_ARGUMENT_FLOAT:
+        if (spec.type != '\0' && spec.type != 'e' && spec.type != 'E' &&
+            spec.type != 'f' && spec.type != 'F' && spec.type != 'g' &&
+            spec.type != 'G' && spec.type != '%')
+            return FORMAT_TYPE_MISMATCH;
+        return format_float(stream, argument, &spec);
     case FORMAT_ARGUMENT_POINTER:
         return FORMAT_INVALID_SPEC;
     default:
