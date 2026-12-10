@@ -55,6 +55,8 @@ int main(void)
     assert(a.type == FORMAT_ARGUMENT_STRING);
     assert(a.value.string.begin == text && a.value.string.end == text + 2);
     a = FORMAT_ARG("hello");
+    a = FORMAT_ARG((const char *)"world");
+    assert(a.value.string.end - a.value.string.begin == 5);
     assert(a.type == FORMAT_ARGUMENT_STRING);
     assert(a.value.string.end - a.value.string.begin == 5);
     a = FORMAT_ARG((void *)text);
