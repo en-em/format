@@ -130,28 +130,53 @@ static inline format_argument format_arg_const_pointer(const void *v)
  * function call evaluates value once.
  */
 #define FORMAT_ARG(value) \
-    (_Generic((value), \
-        format_char_value: format_arg_char, \
-        _Bool: format_arg_bool, \
-        char: format_arg_character, \
-        signed char: format_arg_schar, \
-        unsigned char: format_arg_uchar, \
-        short: format_arg_short, \
-        unsigned short: format_arg_ushort, \
-        int: format_arg_int, \
-        unsigned int: format_arg_uint, \
-        long: format_arg_long, \
-        unsigned long: format_arg_ulong, \
-        long long: format_arg_llong, \
-        unsigned long long: format_arg_ullong, \
-        float: format_arg_float, \
-        double: format_arg_double, \
-        long double: format_arg_ldouble, \
-        sized_string: format_arg_sized_string, \
-        char *: format_arg_cstring, \
-        const char *: format_arg_cstring, \
-        void *: format_arg_pointer, \
-        const void *: format_arg_const_pointer \
-    )(value))
+    ((format_argument){ \
+        .type = _Generic((value), \
+            format_char_value: FORMAT_ARGUMENT_CHARACTER, \
+            _Bool: FORMAT_ARGUMENT_UNSIGNED_INTEGER, \
+            char: FORMAT_ARGUMENT_CHARACTER, \
+            signed char: FORMAT_ARGUMENT_SIGNED_INTEGER, \
+            unsigned char: FORMAT_ARGUMENT_UNSIGNED_INTEGER, \
+            short: FORMAT_ARGUMENT_SIGNED_INTEGER, \
+            unsigned short: FORMAT_ARGUMENT_UNSIGNED_INTEGER, \
+            int: FORMAT_ARGUMENT_SIGNED_INTEGER, \
+            unsigned int: FORMAT_ARGUMENT_UNSIGNED_INTEGER, \
+            long: FORMAT_ARGUMENT_SIGNED_INTEGER, \
+            unsigned long: FORMAT_ARGUMENT_UNSIGNED_INTEGER, \
+            long long: FORMAT_ARGUMENT_SIGNED_INTEGER, \
+            unsigned long long: FORMAT_ARGUMENT_UNSIGNED_INTEGER, \
+            float: FORMAT_ARGUMENT_FLOAT, \
+            double: FORMAT_ARGUMENT_FLOAT, \
+            long double: FORMAT_ARGUMENT_FLOAT, \
+            sized_string: FORMAT_ARGUMENT_STRING, \
+            char *: FORMAT_ARGUMENT_STRING, \
+            const char *: FORMAT_ARGUMENT_STRING, \
+            void *: FORMAT_ARGUMENT_POINTER, \
+            const void *: FORMAT_ARGUMENT_POINTER \
+        ), \
+        .value = _Generic((value), \
+            format_char_value: format_arg_char, \
+            _Bool: format_arg_bool, \
+            char: format_arg_character, \
+            signed char: format_arg_schar, \
+            unsigned char: format_arg_uchar, \
+            short: format_arg_short, \
+            unsigned short: format_arg_ushort, \
+            int: format_arg_int, \
+            unsigned int: format_arg_uint, \
+            long: format_arg_long, \
+            unsigned long: format_arg_ulong, \
+            long long: format_arg_llong, \
+            unsigned long long: format_arg_ullong, \
+            float: format_arg_float, \
+            double: format_arg_double, \
+            long double: format_arg_ldouble, \
+            sized_string: format_arg_sized_string, \
+            char *: format_arg_cstring, \
+            const char *: format_arg_cstring, \
+            void *: format_arg_pointer, \
+            const void *: format_arg_const_pointer \
+        )(value).value \
+    })
 
 #endif
