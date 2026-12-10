@@ -392,6 +392,39 @@ static format_error format_integer(format_stream *stream,
                               precision_zeros, body, digits, spec);
 }
 
+static format_error format_pointer(format_stream *stream,
+                                   const format_argument *argument,
+                                   const parsed_spec *spec)
+{
+#ifdef UINTPTR_MAX
+    char digits[sizeof(uintptr_t) * CHAR_BIT + 1];
+    char prefix[2] = { '0', 'x' };
+    size_t digit_count;
+    uintptr_t value;
+
+    if ((spec->type != '\0' && spec->type != 'p') ||
+        spec->sign != '-' || spec->alternate || spec->has_precision)
+        return FORMAT_TYPE_MISMATCH;
+
+    value = (uintptr_t)argument->value.pointer;
+    digit_count = unsigned_digits((uintmax_t)value, 16, 0, digits);
+
+    {
+        char body[sizeof digits];
+        size_t i;
+        for (i = 0; i < digit_count; ++i)
+            body[i] = digits[digit_count - i - 1];
+        return emit_field(stream, prefix, sizeof prefix, body, digit_count,
+                          spec, 1);
+    }
+#else
+    (void)stream;
+    (void)argument;
+    (void)spec;
+    return FORMAT_RANGE_ERROR;
+#endif
+}
+
 #define FORMAT_FLOAT_BUFFER_SIZE 8192
 
 static format_error format_float(format_stream *stream,
@@ -494,7 +527,7 @@ format_error format(format_stream *stream, sized_string format_spec,
             return FORMAT_TYPE_MISMATCH;
         return format_float(stream, argument, &spec);
     case FORMAT_ARGUMENT_POINTER:
-        return FORMAT_INVALID_SPEC;
+        return format_pointer(stream, argument, &spec);
     default:
         return FORMAT_TYPE_MISMATCH;
     }

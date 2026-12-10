@@ -5,6 +5,7 @@
 #include "internal.h"
 
 #include <inttypes.h>
+#include <stdint.h>
 #include <limits.h>
 #include <string.h>
 #include <stdio.h>
@@ -204,6 +205,27 @@ int main(void)
     }
 #endif
 
+
+    TEST_PROGRESS("pointer formatting");
+    {
+        int object = 0;
+        char expected[2 + sizeof(uintptr_t) * 2 + 1];
+        int n;
+
+        arg.type = FORMAT_ARGUMENT_POINTER;
+        arg.value.pointer = NULL;
+        expect("", &arg, "0x0", 3);
+        expect("p", &arg, "0x0", 3);
+        expect("010p", &arg, "0x00000000", 10);
+        expect("*^7p", &arg, "**0x0**", 7);
+        expect("*<7p", &arg, "0x0****", 7);
+
+        arg.value.pointer = &object;
+        n = snprintf(expected, sizeof expected, "0x%" PRIxPTR,
+                     (uintptr_t)arg.value.pointer);
+        expect("p", &arg, expected, (size_t)n);
+    }
+
     TEST_PROGRESS("partial stream writes");
     /* Partial writes must be retried until the complete field is emitted. */
     {
@@ -236,6 +258,11 @@ int main(void)
 
         arg.type = FORMAT_ARGUMENT_FLOAT;
         assert(run_format("", &arg, &sink) == FORMAT_OK);
+        arg.type = FORMAT_ARGUMENT_POINTER;
+        arg.value.pointer = NULL;
+        assert(run_format("+p", &arg, &sink) == FORMAT_TYPE_MISMATCH);
+        assert(run_format(".2p", &arg, &sink) == FORMAT_TYPE_MISMATCH);
+        assert(run_format("#p", &arg, &sink) == FORMAT_TYPE_MISMATCH);
 
         sink.fail = 1;
         arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
