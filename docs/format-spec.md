@@ -44,14 +44,14 @@ The current formatter supports:
   width, fill, and left/right/center alignment.
 - Signed and unsigned integers: b, c, d, o, x, X (or empty/default d).
 - Integer sign options (+, -, and space), alternate base prefixes (#), width,
-  fill, alignment, and zero padding.
+  fill, alignment, zero padding, and precision as a minimum digit count.
 - Stream callbacks that make partial progress; the formatter retries the
   remaining suffix.
 
 The current implementation does not yet support floating-point formatting,
 pointer formatting, digit grouping, the z flag, or locale-aware output.
-Integer precision is not supported. Internal alignment (=) is accepted for
-numeric fields. Unsupported or malformed syntax returns FORMAT_INVALID_SPEC.
+Internal alignment (=) is supported for integer fields. Unsupported or
+malformed syntax returns FORMAT_INVALID_SPEC.
 
 ## Presentation options
 
@@ -83,8 +83,9 @@ A minus sign is never emitted for an unsigned integer.
 ### Other flags
 
 - # requests a base prefix for binary, octal, and hexadecimal integer output.
-- 0 requests zero padding for numeric output when no explicit alignment is
-  specified. Zero padding occurs after the sign and base prefix.
+- 0 requests zero padding for integer output when no explicit alignment is
+  specified. Zero padding occurs after the sign and base prefix. If precision
+  is specified, the 0 flag is ignored.
 - z is reserved for future floating-point negative-zero normalization.
 
 ### Width
@@ -101,8 +102,11 @@ display-column width.
 Grouping (comma and underscore) is planned but not implemented.
 
 String precision is the maximum number of bytes emitted. Integer precision is
-not supported. Floating-point precision will be defined with floating-point
-conversions.
+the minimum number of digits, excluding any sign or base prefix. Leading zeroes
+are added when needed; a precision of zero suppresses the digits when the value
+is zero. Integer precision disables the 0 flag, so width padding remains
+separate from precision zeroes. Floating-point precision will be defined with
+floating-point conversions.
 
 ## Type-specific presentation
 
