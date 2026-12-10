@@ -13,6 +13,7 @@ endif()
 
 add_library(format STATIC
     src/format.c
+    src/print.c
     src/float_locale.c
 )
 target_include_directories(format
