@@ -216,7 +216,7 @@ int main(void)
         arg.value.pointer = NULL;
         expect("", &arg, "0x0", 3);
         expect("p", &arg, "0x0", 3);
-        expect("010p", &arg, "0x0000000", 10);
+        expect("010p", &arg, "0x00000000", 10);
         expect("*^7p", &arg, "**0x0**", 7);
         expect("*<7p", &arg, "0x0****", 7);
 
