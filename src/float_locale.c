@@ -50,7 +50,7 @@ int format_snprintf_c_locale(
 #include <stdatomic.h>
 
 static locale_t c_numeric_locale;
-static atomic_int locale_state = ATOMIC_VAR_INIT(0);
+static atomic_int locale_state;
 
 static int ensure_c_numeric_locale(void)
 {
