@@ -167,3 +167,23 @@ an I/O error.
   support can be added without redesigning the public argument model.
 - The initial implementation is byte-oriented and locale-independent.
 - Leave room for multibyte fill sequences and Unicode/display-width measurement.
+
+
+## C argument convenience macro
+
+Include \`format/format_arg.h\` for the C11 \`FORMAT_ARG(value)\` macro. It
+constructs a \`format_argument\` from fundamental arithmetic types,
+\`sized_string\`, NUL-terminated character pointers, and void pointers.
+Standard typedefs such as \`size_t\`, \`ptrdiff_t\`, and fixed-width integer
+types are supported when compatible with one of the listed fundamental types.
+Implementation-defined extended integer types are not covered in this version.
+
+A plain \`char\` expression is classified as a character. Signed and unsigned
+char expressions are integer arguments. C character literals have type \`int\`,
+so \`FORMAT_ARG('A')\` is an integer; use \`FORMAT_ARG(FORMAT_CHAR('A'))\` to
+explicitly mark a character literal as a character. Character arguments emit
+one byte for the empty specification or the \`c\` type.
+
+A \`sized_string\` retains its explicit byte range. A C string pointer is
+measured with \`strlen\` and must point to a valid NUL-terminated string.
+The selected constructor evaluates the argument expression exactly once.
