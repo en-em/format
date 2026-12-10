@@ -190,6 +190,39 @@ The stream callback may consume fewer bytes than requested. The formatter
 must retry the unconsumed suffix. A callback return value of SIZE_MAX signals
 an I/O error.
 
+## Public output API error contract
+
+The four public output macros return a nonnegative byte count on success or the
+negative value of a `format_error` on failure. The successful count excludes
+any terminating NUL written by `fmt_snprintf` and cannot exceed `INT_MAX`.
+An output operation that would exceed this limit returns
+`-FORMAT_RANGE_ERROR`.
+
+The following null-input behavior is part of the public contract:
+
+- A null format-string pointer returns `-FORMAT_INVALID_SPEC`, provided the
+  output destination itself is valid.
+- A null `FILE *`, a null `format_stream *`, or a stream whose write callback
+  is null returns `-FORMAT_IO_ERROR`.
+- `fmt_snprintf(NULL, 0, ...)` is valid: no bytes are stored, formatting is
+  still performed, and the would-have-written byte count is returned.
+  A null buffer with nonzero capacity returns `-FORMAT_RANGE_ERROR`.
+- A null C-string pointer passed as a formatting argument through
+  `FORMAT_ARG` returns `-FORMAT_RANGE_ERROR`. It is not treated as an empty
+  string. Use an empty string literal for empty text.
+- A null or invalid `sized_string` range also returns
+  `-FORMAT_RANGE_ERROR`.
+
+Errors do not roll back output. Bytes successfully written before a later
+formatting or I/O error remain observable. For example, formatting
+`"prefix {} suffix"` without supplying an argument returns
+`-FORMAT_MISSING_ARGUMENT`, but the already-emitted `"prefix "` remains in
+the destination.
+
+For calls with multiple invalid inputs, destination validation may take
+precedence over format-string validation. The guarantees above describe each
+invalid input when the other required inputs are valid.
+
 ## Implementation constraints and extension points
 
 - Keep output incremental and avoid dynamic allocation where practical.
