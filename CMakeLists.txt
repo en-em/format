@@ -33,6 +33,11 @@ if(FORMAT_BUILD_TESTS)
     target_link_libraries(format_public_api_test PRIVATE format)
     add_test(NAME format_public_api COMMAND format_public_api_test)
 
+    add_executable(format_print_test tests/test_print.c)
+    target_link_libraries(format_print_test PRIVATE format)
+    add_test(NAME format_print COMMAND format_print_test)
+    set_tests_properties(format_print PROPERTIES TIMEOUT 30)
+
     add_executable(format_test tests/test_format.c)
     target_include_directories(format_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(format_test PRIVATE format)
