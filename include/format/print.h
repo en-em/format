@@ -3,6 +3,20 @@
 #include "format.h"
 #include "format_arg.h"
 #include <stdio.h>
+
+/*
+ * Public output API error contract:
+ * - A null format string returns -FORMAT_INVALID_SPEC.
+ * - A null FILE/format_stream, or a stream with no write callback, returns
+ *   -FORMAT_IO_ERROR.
+ * - fmt_snprintf permits a null buffer only when its capacity is zero;
+ *   a null buffer with nonzero capacity returns -FORMAT_RANGE_ERROR.
+ * - A null C-string argument passed through FORMAT_ARG returns
+ *   -FORMAT_RANGE_ERROR.
+ * - Errors are returned as the negated format_error value. Bytes emitted
+ *   before an error are not rolled back.
+ * - Successful return values count output bytes and are limited to INT_MAX.
+ */
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -179,6 +179,7 @@ int fmt_snprintf_internal(char *buffer, size_t cap, const char *text,
                           size_t argc, const format_argument *argv)
 {
     buffer_sink sink; format_stream s; int result;
+    if (!text) return -(int)FORMAT_INVALID_SPEC;
     if (cap && !buffer) return -(int)FORMAT_RANGE_ERROR;
     sink.p = buffer; sink.cap = cap; sink.copied = 0;
     s.data = &sink; s.write = buffer_write;

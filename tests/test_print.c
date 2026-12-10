@@ -4,6 +4,17 @@
 #include <stdio.h>
 
 typedef struct test_sink { char bytes[64]; size_t length; size_t chunk; } test_sink;
+
+static FILE *open_test_file(void)
+{
+#if defined(_MSC_VER)
+    FILE *file = NULL;
+    if (tmpfile_s(&file) != 0) return NULL;
+    return file;
+#else
+    return tmpfile();
+#endif
+}
 static size_t test_write(void *data, const char *p, size_t n)
 {
     test_sink *s=(test_sink *)data;
@@ -55,7 +66,7 @@ int main(void)
     assert(n==4 && sink.length==4 && memcmp(sink.bytes,"ab:7",4)==0);
 
     {
-        FILE *f=tmpfile();
+        FILE *f=open_test_file();
         char readback[16]={0};
         assert(f!=NULL);
         n=fmt_fprintf(f,"{} {}", "file", 9);
@@ -65,5 +76,65 @@ int main(void)
         assert(memcmp(readback,"file 9",6)==0);
         fclose(f);
     }
+    /* Public API null-input and error-return contract. */
+    {
+        const char *null_format = NULL;
+        const char *null_string = NULL;
+        format_stream invalid_stream = { NULL, NULL };
+        FILE *file;
+
+        /* A null format string is invalid when the destination is valid. */
+        assert(fmt_printf(null_format) == -(int)FORMAT_INVALID_SPEC);
+        file = open_test_file();
+        assert(file != NULL);
+        assert(fmt_fprintf(file, null_format) == -(int)FORMAT_INVALID_SPEC);
+        fclose(file);
+        assert(fmt_snprintf(buffer, sizeof buffer, null_format) ==
+               -(int)FORMAT_INVALID_SPEC);
+        stream.data = &sink;
+        stream.write = test_write;
+        assert(fmt_streamprintf(&stream, null_format) ==
+               -(int)FORMAT_INVALID_SPEC);
+
+        /* Missing or unusable destinations are I/O errors. */
+        assert(fmt_fprintf(NULL, "") == -(int)FORMAT_IO_ERROR);
+        assert(fmt_streamprintf(NULL, "") == -(int)FORMAT_IO_ERROR);
+        assert(fmt_streamprintf(&invalid_stream, "") ==
+               -(int)FORMAT_IO_ERROR);
+
+        /* snprintf permits NULL only when capacity is zero. */
+        assert(fmt_snprintf(NULL, 0, "literal") == 7);
+        assert(fmt_snprintf(NULL, 1, "") == -(int)FORMAT_RANGE_ERROR);
+
+        /* A null C-string argument is invalid; it is not an empty string. */
+        assert(fmt_snprintf(buffer, sizeof buffer, "{}", null_string) ==
+               -(int)FORMAT_RANGE_ERROR);
+
+        /* The first failure is returned, and bytes already emitted remain. */
+        memset(&sink, 0, sizeof sink);
+        sink.chunk = 2;
+        stream.data = &sink;
+        stream.write = test_write;
+        assert(fmt_streamprintf(&stream, "prefix {} suffix") ==
+               -(int)FORMAT_MISSING_ARGUMENT);
+        assert(sink.length == 7);
+        assert(memcmp(sink.bytes, "prefix ", 7) == 0);
+
+        memset(buffer, 0, sizeof buffer);
+        assert(fmt_snprintf(buffer, sizeof buffer, "prefix {} suffix") ==
+               -(int)FORMAT_MISSING_ARGUMENT);
+        assert(strcmp(buffer, "prefix ") == 0);
+
+        file = open_test_file();
+        assert(file != NULL);
+        assert(fmt_fprintf(file, "prefix {} suffix") ==
+               -(int)FORMAT_MISSING_ARGUMENT);
+        rewind(file);
+        memset(buffer, 0, sizeof buffer);
+        assert(fread(buffer, 1, 7, file) == 7);
+        assert(memcmp(buffer, "prefix ", 7) == 0);
+        fclose(file);
+    }
+
     return 0;
 }
