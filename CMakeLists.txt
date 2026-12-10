@@ -74,6 +74,11 @@ if(FORMAT_BUILD_TESTS)
     add_executable(format_print_test tests/test_print.c)
     target_link_libraries(format_print_test PRIVATE format)
     add_test(NAME format_print COMMAND format_print_test)
+
+    # Keep the documented public-API example compiling and runnable in CI.
+    add_executable(format_basic_example examples/basic.c)
+    target_link_libraries(format_basic_example PRIVATE format)
+    add_test(NAME format_basic_example COMMAND format_basic_example)
     set_tests_properties(format_print PROPERTIES TIMEOUT 30)
 
     add_executable(format_test tests/test_format.c)
@@ -96,5 +101,5 @@ if(FORMAT_BUILD_TESTS)
 
     # Prevent a broken test from hanging CI indefinitely.
     set_tests_properties(format_public_api format_core format_package_install
-        PROPERTIES TIMEOUT 60)
+        format_basic_example PROPERTIES TIMEOUT 60)
 endif()
