@@ -450,9 +450,9 @@ static format_error format_float(format_stream *stream,
     }
 
     if (spec->type == '%') {
-        if (body_length + 1 >= sizeof buffer)
+        if ((size_t)(body - buffer) + body_length + 1 >= sizeof buffer)
             return FORMAT_RANGE_ERROR;
-        buffer[body_length + (size_t)(body - buffer)] = '%';
+        buffer[(size_t)(body - buffer) + body_length] = '%';
         ++body_length;
     }
 
@@ -492,9 +492,6 @@ format_error format(format_stream *stream, sized_string format_spec,
             spec.type != 'f' && spec.type != 'F' && spec.type != 'g' &&
             spec.type != 'G' && spec.type != '%')
             return FORMAT_TYPE_MISMATCH;
-        if (spec.align == ALIGN_INTERNAL || spec.zero == 0) {
-            /* Internal alignment is supported; zero is handled by emit_field. */
-        }
         return format_float(stream, argument, &spec);
     case FORMAT_ARGUMENT_POINTER:
         return FORMAT_INVALID_SPEC;
