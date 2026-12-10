@@ -124,14 +124,14 @@ static inline format_argument format_arg_const_pointer(const void *v)
     return a;
 }
 
-#define FORMAT_CHAR(value) ((format_char_value){ (unsigned char)(value) })
+#define FORMAT_CHAR(arg) ((format_char_value){ (unsigned char)(arg) })
 
 /* _Generic does not evaluate its controlling expression. The selected
  * function call evaluates value once.
  */
-#define FORMAT_ARG(value) \
+#define FORMAT_ARG(arg) \
     ((format_argument){ \
-        .type = _Generic((value), \
+        .type = _Generic((arg), \
             format_char_value: FORMAT_ARGUMENT_CHARACTER, \
             _Bool: FORMAT_ARGUMENT_UNSIGNED_INTEGER, \
             char: FORMAT_ARGUMENT_CHARACTER, \
@@ -154,7 +154,7 @@ static inline format_argument format_arg_const_pointer(const void *v)
             void *: FORMAT_ARGUMENT_POINTER, \
             const void *: FORMAT_ARGUMENT_POINTER \
         ), \
-        .value = _Generic((value), \
+        .value = _Generic((arg), \
             format_char_value: format_arg_char, \
             _Bool: format_arg_bool, \
             char: format_arg_character, \
@@ -176,7 +176,7 @@ static inline format_argument format_arg_const_pointer(const void *v)
             const char *: format_arg_cstring, \
             void *: format_arg_pointer, \
             const void *: format_arg_const_pointer \
-        )(value).value \
+        )(arg).value \
     })
 
 #endif
