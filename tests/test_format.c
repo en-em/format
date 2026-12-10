@@ -96,7 +96,9 @@ int main(void)
     expect(".0d", &arg, "42", 2);
     expect("=.6d", &arg, "000042", 6);
     expect("*=+10d", &arg, "+*******42", 10);
+    arg.value.signed_integer = -42;
     expect(".4d", &arg, "-0042", 5);
+    arg.value.signed_integer = 42;
     expect("+08.5d", &arg, "  +00042", 8);
     expect("#08.4x", &arg, "  0x002a", 8);
     expect("#010x", &arg, "0x0000002a", 10);
