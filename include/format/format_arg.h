@@ -41,15 +41,15 @@ static inline format_argument format_arg_uchar(unsigned char v)
     a.value.unsigned_integer = v;
     return a;
 }
-#define FORMAT_ARG_SIGNED(name, type) \
-    static inline format_argument name(type v) { \
+#define FORMAT_ARG_SIGNED(name, ctype) \
+    static inline format_argument name(ctype v) { \
         format_argument a = {0}; \
         a.type = FORMAT_ARGUMENT_SIGNED_INTEGER; \
         a.value.signed_integer = (intmax_t)v; \
         return a; \
     }
-#define FORMAT_ARG_UNSIGNED(name, type) \
-    static inline format_argument name(type v) { \
+#define FORMAT_ARG_UNSIGNED(name, ctype) \
+    static inline format_argument name(ctype v) { \
         format_argument a = {0}; \
         a.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER; \
         a.value.unsigned_integer = (uintmax_t)v; \
