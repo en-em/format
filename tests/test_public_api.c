@@ -11,6 +11,7 @@ int main(void)
     const char text[] = "ok";
     sized_string range = { text, text + 2 };
     format_argument a;
+    int side_effect_count = 0;
 
     a = FORMAT_ARG((char)'A');
     assert(a.type == FORMAT_ARGUMENT_CHARACTER && a.value.character == 'A');
@@ -43,6 +44,9 @@ int main(void)
     assert(a.value.unsigned_integer == 123456789ULL);
     a = FORMAT_ARG((_Bool)1);
     assert(a.value.unsigned_integer == 1u);
+
+    a = FORMAT_ARG(++side_effect_count);
+    assert(side_effect_count == 1 && a.value.signed_integer == 1);
 
     a = FORMAT_ARG(1.25f);
     assert(a.type == FORMAT_ARGUMENT_FLOAT && a.value.floating == (long double)1.25f);
