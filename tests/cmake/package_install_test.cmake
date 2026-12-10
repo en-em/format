@@ -7,10 +7,12 @@ set(consumer_build_dir "${BINARY_DIR}/format-package-consumer")
 
 file(REMOVE_RECURSE "${stage_dir}" "${consumer_build_dir}")
 
+set(install_command "${CMAKE_COMMAND}" --install "${BINARY_DIR}" --prefix "${stage_dir}")
+if(DEFINED CONFIG AND NOT CONFIG STREQUAL "")
+    list(APPEND install_command --config "${CONFIG}")
+endif()
 execute_process(
-    COMMAND "${CMAKE_COMMAND}" --install "${BINARY_DIR}"
-        --prefix "${stage_dir}"
-        --config "${CONFIG}"
+    COMMAND ${install_command}
     RESULT_VARIABLE install_result
 )
 if(NOT install_result EQUAL 0)
@@ -42,8 +44,12 @@ if(NOT configure_result EQUAL 0)
     message(FATAL_ERROR "Configuring the downstream format consumer failed")
 endif()
 
+set(build_command "${CMAKE_COMMAND}" --build "${consumer_build_dir}")
+if(DEFINED CONFIG AND NOT CONFIG STREQUAL "")
+    list(APPEND build_command --config "${CONFIG}")
+endif()
 execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${consumer_build_dir}" --config "${CONFIG}"
+    COMMAND ${build_command}
     RESULT_VARIABLE build_result
 )
 if(NOT build_result EQUAL 0)
