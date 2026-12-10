@@ -25,7 +25,9 @@
 #define TEST_PROGRESS(message) \
     do { fprintf(stderr, "[format_core] %s\n", message); fflush(stderr); } while (0)
 
+#if !defined(_WIN32)
 static int sink_saw_comma_locale;
+#endif
 
 typedef struct test_sink {
     char bytes[256];
@@ -205,6 +207,7 @@ int main(void)
         format_stream stream = { &sink, sink_write };
         static const char spec_text[] = "d";
         sized_string spec = { spec_text, spec_text + sizeof spec_text - 1 };
+        arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
         arg.value.unsigned_integer = 123456;
         assert(format(&stream, spec, &arg) == FORMAT_OK);
         assert(sink.length == 6);
@@ -220,8 +223,11 @@ int main(void)
         arg.type = FORMAT_ARGUMENT_SIGNED_INTEGER;
         arg.value.signed_integer = 1;
         assert(run_format("f", &arg, &sink) == FORMAT_TYPE_MISMATCH);
-        assert(run_format(".8192f", &arg, &sink) == FORMAT_INVALID_SPEC);
+        arg.type = FORMAT_ARGUMENT_FLOAT;
+        arg.value.floating = 1.0L;
+        assert(run_format(".8192f", &arg, &sink) == FORMAT_RANGE_ERROR);
         assert(run_format("q", &arg, &sink) == FORMAT_INVALID_SPEC);
+        arg.type = FORMAT_ARGUMENT_SIGNED_INTEGER;
         assert(run_format("s", &arg, &sink) == FORMAT_TYPE_MISMATCH);
 
         arg.type = FORMAT_ARGUMENT_FLOAT;
