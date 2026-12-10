@@ -5,37 +5,25 @@
 #include "float_locale.h"
 
 #include <locale.h>
-#include <stdatomic.h>
 #include <stdio.h>
 
 #ifdef _WIN32
 
+#include <windows.h>
+
+static INIT_ONCE locale_once = INIT_ONCE_STATIC_INIT;
 static _locale_t c_numeric_locale;
-static atomic_int locale_state = ATOMIC_VAR_INIT(0);
 
-static int ensure_c_numeric_locale(void)
+static BOOL CALLBACK initialize_c_numeric_locale(
+    PINIT_ONCE once,
+    PVOID parameter,
+    PVOID *context)
 {
-    int state = atomic_load_explicit(&locale_state, memory_order_acquire);
-
-    if (state == 0) {
-        int expected = 0;
-        if (atomic_compare_exchange_strong_explicit(
-                &locale_state, &expected, 1,
-                memory_order_acq_rel, memory_order_acquire)) {
-            c_numeric_locale = _create_locale(LC_NUMERIC, "C");
-            atomic_store_explicit(&locale_state,
-                                  c_numeric_locale != NULL ? 2 : -1,
-                                  memory_order_release);
-            state = c_numeric_locale != NULL ? 2 : -1;
-        } else {
-            state = expected;
-        }
-    }
-
-    while (state == 1)
-        state = atomic_load_explicit(&locale_state, memory_order_acquire);
-
-    return state == 2;
+    (void)once;
+    (void)parameter;
+    (void)context;
+    c_numeric_locale = _create_locale(LC_NUMERIC, "C");
+    return TRUE;
 }
 
 int format_snprintf_c_locale(
@@ -45,7 +33,9 @@ int format_snprintf_c_locale(
     int precision,
     long double value)
 {
-    if (!ensure_c_numeric_locale())
+    if (!InitOnceExecuteOnce(&locale_once, initialize_c_numeric_locale,
+                             NULL, NULL) ||
+        c_numeric_locale == NULL)
         return -2;
 
     return _snprintf_l(buffer, capacity, format, c_numeric_locale,
@@ -53,6 +43,8 @@ int format_snprintf_c_locale(
 }
 
 #else
+
+#include <stdatomic.h>
 
 static locale_t c_numeric_locale;
 static atomic_int locale_state = ATOMIC_VAR_INIT(0);
