@@ -92,6 +92,20 @@ int main(void)
     expect("+#08x", &arg, "+0x0002a", 8);
     expect("*^7d", &arg, "**42***", 7);
     expect("c", &arg, "*", 1);
+    expect(".5d", &arg, "00042", 5);
+    expect(".0d", &arg, "42", 2);
+    expect("=.6d", &arg, "000042", 6);
+    expect("*=+10d", &arg, "+*******42", 10);
+    arg.value.signed_integer = -42;
+    expect(".4d", &arg, "-0042", 5);
+    arg.value.signed_integer = 42;
+    expect("+08.5d", &arg, "  +00042", 8);
+    expect("#08.4x", &arg, "  0x002a", 8);
+    expect("#010x", &arg, "0x0000002a", 10);
+    arg.value.signed_integer = 0;
+    expect(".0d", &arg, "", 0);
+    expect("#.0o", &arg, "0o", 2);
+    arg.value.signed_integer = 42;
 
     TEST_PROGRESS("unsigned integer formatting");
     arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
@@ -106,6 +120,12 @@ int main(void)
     expect("#o", &arg, "0o377", 5);
     expect("#X", &arg, "0XFF", 4);
     expect("+d", &arg, "+255", 4);
+    expect(".6d", &arg, "000255", 6);
+    expect(".0d", &arg, "255", 3);
+    arg.value.unsigned_integer = 0;
+    expect(".0d", &arg, "", 0);
+    expect("#.0x", &arg, "0x", 2);
+    arg.value.unsigned_integer = 255;
 
     TEST_PROGRESS("partial stream writes");
     /* Partial writes must be retried until the complete field is emitted. */

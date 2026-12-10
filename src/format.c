@@ -209,6 +209,83 @@ static format_error emit_field(format_stream *stream, const char *prefix,
     return FORMAT_OK;
 }
 
+static format_error write_repeated(format_stream *stream, char byte,
+                                     size_t count)
+{
+    char buffer[32];
+    size_t chunk, i;
+    format_error error;
+
+    for (i = 0; i < sizeof buffer; ++i)
+        buffer[i] = byte;
+    while (count != 0) {
+        chunk = count < sizeof buffer ? count : sizeof buffer;
+        error = write_all(stream, buffer, chunk);
+        if (error != FORMAT_OK)
+            return error;
+        count -= chunk;
+    }
+    return FORMAT_OK;
+}
+
+static format_error emit_integer_field(format_stream *stream,
+                                       const char *prefix,
+                                       size_t prefix_length,
+                                       size_t precision_zeros,
+                                       const char *digits,
+                                       size_t digit_count,
+                                       const parsed_spec *spec)
+{
+    size_t total, padding, left = 0, right = 0;
+    alignment align = spec->align;
+    char fill = (char)spec->fill;
+    format_error error;
+
+    if (precision_zeros > SIZE_MAX - digit_count)
+        return FORMAT_RANGE_ERROR;
+    total = precision_zeros + digit_count;
+    if (prefix_length > SIZE_MAX - total)
+        return FORMAT_RANGE_ERROR;
+    total += prefix_length;
+    padding = spec->width > total ? spec->width - total : 0;
+
+    if (align == ALIGN_DEFAULT)
+        align = ALIGN_RIGHT;
+    if (spec->zero && !spec->has_precision &&
+        spec->align == ALIGN_DEFAULT) {
+        align = ALIGN_INTERNAL;
+        fill = '0';
+    }
+
+    if (align == ALIGN_LEFT)
+        right = padding;
+    else if (align == ALIGN_CENTER) {
+        left = padding / 2;
+        right = padding - left;
+    } else if (align != ALIGN_INTERNAL) {
+        left = padding;
+    }
+
+    error = write_repeated(stream, fill, left);
+    if (error != FORMAT_OK)
+        return error;
+    error = write_all(stream, prefix, prefix_length);
+    if (error != FORMAT_OK)
+        return error;
+    if (align == ALIGN_INTERNAL) {
+        error = write_repeated(stream, fill, padding);
+        if (error != FORMAT_OK)
+            return error;
+    }
+    error = write_repeated(stream, '0', precision_zeros);
+    if (error != FORMAT_OK)
+        return error;
+    error = write_all(stream, digits, digit_count);
+    if (error != FORMAT_OK)
+        return error;
+    return write_repeated(stream, fill, right);
+}
+
 static format_error format_string(format_stream *stream, sized_string value,
                                   const parsed_spec *spec)
 {
@@ -242,7 +319,7 @@ static format_error format_integer(format_stream *stream,
     char reversed[sizeof(uintmax_t) * CHAR_BIT + 1];
     char body[sizeof(uintmax_t) * CHAR_BIT + 1];
     char prefix[3];
-    size_t digits, prefix_length = 0, i;
+    size_t digits, prefix_length = 0, precision_zeros = 0, i;
     uintmax_t magnitude;
     unsigned int base = 10;
     char type = spec->type;
@@ -277,9 +354,6 @@ static format_error format_integer(format_stream *stream,
     case 'X': base = 16; uppercase = 1; break;
     default: return FORMAT_TYPE_MISMATCH;
     }
-    if (spec->has_precision)
-        return FORMAT_INVALID_SPEC;
-
     if (is_signed) {
         intmax_t value = argument->value.signed_integer;
         if (value < 0) {
@@ -293,8 +367,12 @@ static format_error format_integer(format_stream *stream,
     }
 
     digits = unsigned_digits(magnitude, base, uppercase, reversed);
+    if (spec->has_precision && spec->precision == 0 && magnitude == 0)
+        digits = 0;
     for (i = 0; i < digits; ++i)
         body[i] = reversed[digits - i - 1];
+    if (spec->has_precision && spec->precision > digits)
+        precision_zeros = spec->precision - digits;
 
     if (negative)
         prefix[prefix_length++] = '-';
@@ -309,7 +387,8 @@ static format_error format_integer(format_stream *stream,
                               : base == 8 ? 'o'
                               : (uppercase ? 'X' : 'x');
     }
-    return emit_field(stream, prefix, prefix_length, body, digits, spec, 1);
+    return emit_integer_field(stream, prefix, prefix_length,
+                              precision_zeros, body, digits, spec);
 }
 
 format_error format(format_stream *stream, sized_string format_spec,
