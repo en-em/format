@@ -56,7 +56,8 @@ typedef enum format_error {
     FORMAT_TYPE_MISMATCH,
     FORMAT_RANGE_ERROR,
     FORMAT_LOCALE_ERROR,
-    FORMAT_IO_ERROR
+    FORMAT_IO_ERROR,
+    FORMAT_MISSING_ARGUMENT
 } format_error;
 
 #ifdef __cplusplus

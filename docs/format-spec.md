@@ -183,6 +183,8 @@ The internal formatter returns one of:
   selected for floating-point conversion.
 - FORMAT_IO_ERROR: the stream callback reports an error or makes no progress
   while bytes remain.
+- FORMAT_MISSING_ARGUMENT: a replacement field selects an argument position
+  that is not present in the call.
 
 The stream callback may consume fewer bytes than requested. The formatter
 must retry the unconsumed suffix. A callback return value of SIZE_MAX signals
@@ -222,3 +224,44 @@ one byte for the empty specification or the `c` type.
 A `sized_string` retains its explicit byte range. A C string pointer is
 measured with `strlen` and must point to a valid NUL-terminated string.
 The selected constructor evaluates the argument expression exactly once.
+
+
+## Public interpolation API
+
+Include `format/print.h` to use the public output macros:
+
+- `fmt_printf(format_string, ...)` writes to `stdout`.
+- `fmt_fprintf(file, format_string, ...)` writes to a `FILE *`.
+- `fmt_snprintf(buffer, max_length, format_string, ...)` writes to a bounded
+  character buffer.
+- `fmt_streamprintf(stream, format_string, ...)` writes through a
+  `format_stream`.
+
+The macros convert each formatting argument with `FORMAT_ARG`; callers do
+not need to wrap arguments themselves. They support zero through 64
+formatting arguments. The format string is mandatory and is not included in
+that limit.
+
+Replacement fields use `{position:format-spec}`. Both the decimal position
+and the colon plus format specification are optional. Thus `{}` selects the
+next automatic argument, `{:>10s}` selects the next argument with a
+specification, and `{2:x}` selects argument index 2. Positions are
+zero-based. Automatic and explicit indexing may not be mixed in one format
+string. Arguments may be referenced more than once; unused arguments are
+permitted.
+
+Use `{{` and `}}` to emit literal braces. A single unmatched brace,
+malformed field, or mixed indexing mode is an invalid specification. A field
+whose selected position is not available returns
+`FORMAT_MISSING_ARGUMENT`.
+
+All four macros return an `int`: nonnegative values are the number of bytes
+produced, and negative values indicate errors (the negated
+`format_error` value). Output already emitted is not rolled back after an
+error.
+
+`fmt_snprintf` follows standard `snprintf` semantics. The capacity includes
+the terminating NUL; when capacity is nonzero, the buffer is NUL-terminated.
+Its return value is the number of bytes that would have been produced,
+excluding the NUL, even when the output is truncated. A zero capacity does
+not write to the buffer and permits a null buffer pointer.
