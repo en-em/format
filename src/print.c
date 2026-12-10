@@ -61,6 +61,7 @@ format_error fmt_print_interpolate(format_stream *stream, const char *text,
 
     if (!written || !stream || !stream->write || !text ||
         (argc && !argv)) return FORMAT_INVALID_SPEC;
+    if (argc > 64) return FORMAT_RANGE_ERROR;
     c.destination = stream; c.count = 0; c.range_error = 0;
     out.data = &c; out.write = counting_write;
     len = strlen(text);
