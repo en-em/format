@@ -183,6 +183,8 @@ The internal formatter returns one of:
   selected for floating-point conversion.
 - FORMAT_IO_ERROR: the stream callback reports an error or makes no progress
   while bytes remain.
+- FORMAT_MISSING_ARGUMENT: a replacement field selects an argument position
+  that is not present in the call.
 
 The stream callback may consume fewer bytes than requested. The formatter
 must retry the unconsumed suffix. A callback return value of SIZE_MAX signals
