@@ -88,6 +88,8 @@ use the sign of the converted value, including negative zero.
 ### Other flags
 
 - # requests a base prefix for binary, octal, and hexadecimal integer output.
+  For floating-point output it forces a decimal point and, with g/G, retains
+  trailing zeroes.
 - 0 requests zero padding for numeric output when no explicit alignment is
   specified. Zero padding occurs after the sign. For integers, the 0 flag is
   ignored when precision is specified; for floating-point values it continues
@@ -112,8 +114,8 @@ the minimum number of digits, excluding any sign or base prefix. Leading zeroes
 are added when needed; a precision of zero suppresses the digits when the value
 is zero. Integer precision disables the 0 flag, so width padding remains
 separate from precision zeroes. Floating-point precision is the precision passed to the underlying C
-conversion: digits after the decimal point for e/E/f/F, and significant digits
-for g/G. The default precision is 6. For g/G, a precision of zero is treated
+conversion: digits after the decimal point for e/E/f/F/%, and significant
+digits for g/G. The default precision is 6. For g/G, a precision of zero is treated
 as one significant digit, as specified by the C conversion functions.
 
 ## Type-specific presentation
