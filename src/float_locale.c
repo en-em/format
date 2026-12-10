@@ -41,8 +41,8 @@ int format_snprintf_c_locale(
         c_numeric_locale == NULL)
         return -2;
 
-    return _snprintf_l(buffer, capacity, format, c_numeric_locale,
-                       precision, value);
+    return _snprintf_s_l(buffer, capacity, _TRUNCATE, format,
+                         c_numeric_locale, precision, value);
 }
 
 #else
