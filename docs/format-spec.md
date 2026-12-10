@@ -44,6 +44,8 @@ The current formatter supports:
   width, fill, and left/right/center alignment.
 - Signed and unsigned integers: b, c, d, o, x, X (or empty/default d).
 - Floating-point values: e, E, f, F, g, G, and % (or empty/default g).
+- Pointers: p (or empty/default p), rendered as lowercase hexadecimal with
+  a 0x prefix.
 - Integer and floating-point sign options (+, -, and space), alternate form
   (#), width, fill, alignment, and zero padding.
 - Integer precision as a minimum digit count and floating-point precision
@@ -51,8 +53,7 @@ The current formatter supports:
 - Stream callbacks that make partial progress; the formatter retries the
   remaining suffix.
 
-The current implementation does not yet support pointer formatting, digit
-grouping, or the z flag. Floating-point conversion is independent of the
+The current implementation does not yet support digit grouping or the z flag. Floating-point conversion is independent of the
 process and calling-thread numeric locales: it uses the C numeric locale only
 while converting the number, then restores the caller's locale before writing
 to the stream. Unsupported or malformed syntax returns FORMAT_INVALID_SPEC.
@@ -126,7 +127,7 @@ as one significant digit, as specified by the C conversion functions.
 | Unsigned integer | b c d o x X | d | Implemented |
 | Floating point | e E f F g G % | g | Implemented |
 | String | s | s | Implemented |
-| Pointer | p | p | Planned |
+| Pointer | p | p | Implemented |
 
 ### Integers
 
@@ -157,10 +158,16 @@ intermediate buffer is used, so excessively large precision or output returns
 FORMAT_RANGE_ERROR. The n type is reserved for possible future locale-aware
 numeric presentation.
 
-### Planned pointer behavior
+### Pointers
 
-The p pointer extension is planned to emit lowercase hexadecimal with a 0x
-prefix; null is intended to be represented as 0x0.
+The p type (also the default for pointer arguments) converts the pointer to
+uintptr_t and emits its value in lowercase hexadecimal with a 0x prefix.
+Null pointers are emitted as 0x0. This representation relies on the
+implementation-provided uintptr_t mapping; C does not define a universal
+textual representation for pointers. Pointer formatting supports width, fill,
+alignment, and zero padding. Sign flags, alternate form, and precision are
+rejected as type mismatches. If the implementation does not provide uintptr_t,
+pointer formatting returns FORMAT_RANGE_ERROR.
 
 ## Errors
 
