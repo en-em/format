@@ -13,6 +13,7 @@
 #define _WIN32_WINNT 0x0600
 #endif
 #include <windows.h>
+#include <stdlib.h>
 
 static INIT_ONCE locale_once = INIT_ONCE_STATIC_INIT;
 static _locale_t c_numeric_locale;
