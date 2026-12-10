@@ -26,7 +26,7 @@ int main(void)
     assert(n==16 && strcmp(buffer,"literal {braces}")==0);
 
     n=fmt_snprintf(buffer,sizeof buffer,"{} {} {:>4s}","hello",42,"x");
-    assert(n==12 && strcmp(buffer,"hello 42    x")==0);
+    assert(n==13 && strcmp(buffer,"hello 42    x")==0);
 
     n=fmt_snprintf(buffer,5,"{}", "abcdef");
     assert(n==6 && strcmp(buffer,"abcd")==0);
