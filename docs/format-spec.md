@@ -82,14 +82,16 @@ padding is odd.
 - A space uses a leading space for nonnegative values and a minus for negatives.
 
 For unsigned integers, plus and space are meaningful for nonnegative values.
-A minus sign is never emitted for an unsigned integer.
+A minus sign is never emitted for an unsigned integer. Floating-point values
+use the sign of the converted value, including negative zero.
 
 ### Other flags
 
 - # requests a base prefix for binary, octal, and hexadecimal integer output.
-- 0 requests zero padding for integer output when no explicit alignment is
-  specified. Zero padding occurs after the sign and base prefix. If precision
-  is specified, the 0 flag is ignored.
+- 0 requests zero padding for numeric output when no explicit alignment is
+  specified. Zero padding occurs after the sign. For integers, the 0 flag is
+  ignored when precision is specified; for floating-point values it continues
+  to control width padding.
 - z is reserved for future floating-point negative-zero normalization.
 
 ### Width
@@ -120,7 +122,7 @@ as one significant digit, as specified by the C conversion functions.
 | --- | --- | --- | --- |
 | Signed integer | b c d o x X | d | Implemented |
 | Unsigned integer | b c d o x X | d | Implemented |
-| Floating point | e E f F g G % | g | Planned |
+| Floating point | e E f F g G % | g | Implemented |
 | String | s | s | Implemented |
 | Pointer | p | p | Planned |
 
@@ -141,7 +143,7 @@ s emits the byte range represented by sized_string. The range is half-open,
 need not be NUL-terminated, and may contain embedded NUL bytes. String
 precision limits the number of bytes emitted.
 
-### Planned floating-point and pointer behavior
+### Floating-point formatting
 
 Floating-point types e/E, f/F, g/G, and % are implemented. The argument is
 stored as long double. The default type is g. The % type multiplies the value
@@ -152,6 +154,8 @@ stream callbacks run after the caller's locale has been restored. A bounded
 intermediate buffer is used, so excessively large precision or output returns
 FORMAT_RANGE_ERROR. The n type is reserved for possible future locale-aware
 numeric presentation.
+
+### Planned pointer behavior
 
 The p pointer extension is planned to emit lowercase hexadecimal with a 0x
 prefix; null is intended to be represented as 0x0.
