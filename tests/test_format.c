@@ -158,6 +158,9 @@ int main(void)
     expect("+f", &arg, "+1.250000", 9);
     expect(" f", &arg, " 1.250000", 9);
     expect("#.0f", &arg, "1.", 2);
+    arg.value.floating = 1.2L;
+    expect("#.3g", &arg, "1.20", 4);
+    arg.value.floating = 1.25L;
     expect("010.2f", &arg, "0000001.25", 10);
     expect("*=+10.2f", &arg, "+*****1.25", 10);
     expect(".1%", &arg, "125.0%", 6);
@@ -165,6 +168,7 @@ int main(void)
     expect("f", &arg, "-0.000000", 9);
     arg.value.floating = (long double)INFINITY;
     expect("g", &arg, "inf", 3);
+    expect("F", &arg, "INF", 3);
     arg.value.floating = (long double)NAN;
     expect("g", &arg, "nan", 3);
     arg.value.floating = 1.25L;
