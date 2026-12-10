@@ -70,6 +70,13 @@ int main(void)
     expect(".2s", &arg, raw, 2);
     expect("*^6s", &arg, "*A\0B**", 6);
 
+    TEST_PROGRESS("character formatting");
+    arg.type = FORMAT_ARGUMENT_CHARACTER;
+    arg.value.character = (unsigned char)'Q';
+    expect("", &arg, "Q", 1);
+    expect("c", &arg, "Q", 1);
+    expect("*^5", &arg, "**Q**", 5);
+
     TEST_PROGRESS("signed integer formatting");
     arg.type = FORMAT_ARGUMENT_SIGNED_INTEGER;
     arg.value.signed_integer = INTMAX_MIN;
