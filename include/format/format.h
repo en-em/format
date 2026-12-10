@@ -55,6 +55,7 @@ typedef enum format_error {
     FORMAT_INVALID_SPEC,
     FORMAT_TYPE_MISMATCH,
     FORMAT_RANGE_ERROR,
+    FORMAT_LOCALE_ERROR,
     FORMAT_IO_ERROR
 } format_error;
 
