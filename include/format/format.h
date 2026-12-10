@@ -21,10 +21,11 @@ typedef enum format_argument_type {
     FORMAT_ARGUMENT_UNSIGNED_INTEGER,
     FORMAT_ARGUMENT_FLOAT,
     FORMAT_ARGUMENT_STRING,
-    FORMAT_ARGUMENT_POINTER
+    FORMAT_ARGUMENT_POINTER,
+    FORMAT_ARGUMENT_CHARACTER
 } format_argument_type;
 
-/* Characters use a one-byte sized_string; booleans use integer values. */
+/* Characters are single bytes; booleans use integer values. */
 typedef struct format_argument {
     format_argument_type type;
     union {
@@ -33,6 +34,7 @@ typedef struct format_argument {
         long double floating;
         sized_string string;
         void *pointer;
+        unsigned char character;
     } value;
 } format_argument;
 
