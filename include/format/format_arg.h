@@ -124,7 +124,14 @@ static inline format_argument format_arg_const_pointer(const void *v)
     return a;
 }
 
-#define FORMAT_CHAR(arg) ((format_char_value){ (unsigned char)(arg) })
+static inline format_char_value format_char_make(unsigned int value)
+{
+    format_char_value result;
+    result.value = (unsigned char)value;
+    return result;
+}
+
+#define FORMAT_CHAR(arg) format_char_make((unsigned int)(arg))
 
 /* _Generic does not evaluate its controlling expression. The selected
  * function call evaluates value once.
