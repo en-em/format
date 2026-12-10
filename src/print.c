@@ -1,4 +1,4 @@
-#include "format/print.h"
+#include "en_em_format_one_argument/print.h"
 #include "internal.h"
 #include <limits.h>
 #include <string.h>
@@ -32,7 +32,7 @@ format_error format_counted(format_stream *stream, sized_string spec,
     if (!written || !stream || !stream->write) return FORMAT_IO_ERROR;
     c.destination = stream; c.count = 0; c.range_error = 0;
     wrapper.data = &c; wrapper.write = counting_write;
-    e = format(&wrapper, spec, argument);
+    e = en_em_format_one_argument(&wrapper, spec, argument);
     *written = c.count;
     return c.range_error ? FORMAT_RANGE_ERROR : e;
 }
@@ -123,7 +123,7 @@ format_error fmt_print_interpolate(format_stream *stream, const char *text,
             if (pos >= argc) { e = FORMAT_MISSING_ARGUMENT; break; }
             spec.begin = text + spec_start;
             spec.end = text + end;
-            e = format(&out, spec, &argv[pos]);
+            e = en_em_format_one_argument(&out, spec, &argv[pos]);
             if (e != FORMAT_OK) break;
         }
     }
