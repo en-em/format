@@ -64,7 +64,7 @@ static format_error run_format(const char *spec, const format_argument *arg,
 {
     sized_string format_spec = { spec, spec + strlen(spec) };
     format_stream stream = { sink, sink_write };
-    return format(&stream, format_spec, arg);
+    return en_em_format_one_argument(&stream, format_spec, arg);
 }
 
 static void expect(const char *spec, const format_argument *arg,
@@ -235,7 +235,7 @@ int main(void)
         sized_string spec = { spec_text, spec_text + sizeof spec_text - 1 };
         arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
         arg.value.unsigned_integer = 123456;
-        assert(format(&stream, spec, &arg) == FORMAT_OK);
+        assert(en_em_format_one_argument(&stream, spec, &arg) == FORMAT_OK);
         assert(sink.length == 6);
         assert(memcmp(sink.bytes, "123456", 6) == 0);
     }

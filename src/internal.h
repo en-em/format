@@ -1,7 +1,7 @@
 #ifndef FORMAT_INTERNAL_H
 #define FORMAT_INTERNAL_H
 #include "format/format.h"
-format_error format(format_stream *, sized_string, const format_argument *);
+format_error en_em_format_one_argument(format_stream *, sized_string, const format_argument *);
 format_error format_counted(format_stream *, sized_string,
                             const format_argument *, size_t *);
 format_error fmt_print_interpolate(format_stream *, const char *, size_t,

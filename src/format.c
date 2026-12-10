@@ -493,7 +493,7 @@ static format_error format_float(format_stream *stream,
                       body == buffer ? 0 : 1, body, body_length, spec, 1);
 }
 
-format_error format(format_stream *stream, sized_string format_spec,
+format_error en_em_format_one_argument(format_stream *stream, sized_string format_spec,
                     const format_argument *argument)
 {
     parsed_spec spec;
