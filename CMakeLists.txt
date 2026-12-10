@@ -5,6 +5,9 @@ project(format VERSION 0.1.0
     LANGUAGES C
 )
 
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
 if(MSVC)
     add_compile_options(/W4 /WX)
 elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -16,14 +19,49 @@ add_library(format STATIC
     src/print.c
     src/float_locale.c
 )
+add_library(format::format ALIAS format)
+set_target_properties(format PROPERTIES EXPORT_NAME format)
 target_include_directories(format
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 target_compile_features(format PUBLIC c_std_11)
 
+# Install the library and only its public headers.
+install(TARGETS format
+    EXPORT formatTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+install(DIRECTORY include/format
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+install(EXPORT formatTargets
+    FILE formatTargets.cmake
+    NAMESPACE format::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/format
+)
+
+configure_package_config_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/cmake/formatConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/formatConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/format
+)
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/formatConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+install(FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/formatConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/formatConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/format
+)
 
 option(FORMAT_BUILD_TESTS "Build format tests" ON)
 if(FORMAT_BUILD_TESTS)
@@ -43,6 +81,20 @@ if(FORMAT_BUILD_TESTS)
     target_link_libraries(format_test PRIVATE format)
     add_test(NAME format_core COMMAND format_test)
 
+    # Verify that an installed package can be consumed by an independent
+    # project using find_package() and the exported format::format target.
+    add_test(NAME format_package_install
+        COMMAND ${CMAKE_COMMAND}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}
+            -DGENERATOR=${CMAKE_GENERATOR}
+            -DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}
+            -DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}
+            -DCONFIG=$<CONFIG>
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/package_install_test.cmake
+    )
+
     # Prevent a broken test from hanging CI indefinitely.
-    set_tests_properties(format_public_api format_core PROPERTIES TIMEOUT 30)
+    set_tests_properties(format_public_api format_core format_package_install
+        PROPERTIES TIMEOUT 60)
 endif()
