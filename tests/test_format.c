@@ -206,6 +206,42 @@ int main(void)
     expect(".1%", &arg, "125.0%", 6);
     arg.value.floating = -0.0L;
     expect("f", &arg, "-0.000000", 9);
+    expect("ze", &arg, "0.000000e+00", 12);
+    expect("zE", &arg, "0.000000E+00", 12);
+    expect("zf", &arg, "0.000000", 8);
+    expect("zF", &arg, "0.000000", 8);
+    expect("zg", &arg, "0", 1);
+    expect("zG", &arg, "0", 1);
+    expect("z%", &arg, "0.000000%", 9);
+    expect("z+f", &arg, "+0.000000", 9);
+    expect("z f", &arg, " 0.000000", 9);
+    expect("z#.0f", &arg, "0.", 2);
+    expect("z010.2f", &arg, "0000000.00", 10);
+    expect("z+010.2f", &arg, "+000000.00", 10);
+    arg.value.floating = -0.0001L;
+    expect(".2f", &arg, "-0.00", 5);
+    expect("z.2f", &arg, "0.00", 4);
+    expect("z+.2f", &arg, "+0.00", 5);
+    expect("z .2f", &arg, " 0.00", 5);
+    expect("z.2e", &arg, "0.00e-04", 8);
+    expect("z.2g", &arg, "0.0001", 6);
+    arg.value.floating = -0.00001L;
+    expect("z.2%", &arg, "0.00%", 5);
+    arg.value.floating = -1.234L;
+    expect("z.2f", &arg, "-1.23", 5);
+    {
+        format_argument nonfloat;
+        test_sink nonfloat_sink = {{0}, 0, 0, 0};
+        nonfloat.type = FORMAT_ARGUMENT_SIGNED_INTEGER;
+        nonfloat.value.signed_integer = 0;
+        assert(run_format("zf", &nonfloat, &nonfloat_sink) ==
+               FORMAT_TYPE_MISMATCH);
+        nonfloat.type = FORMAT_ARGUMENT_STRING;
+        nonfloat.value.string.begin = "x";
+        nonfloat.value.string.end = "x" + 1;
+        assert(run_format("z", &nonfloat, &nonfloat_sink) ==
+               FORMAT_TYPE_MISMATCH);
+    }
     arg.value.floating = (long double)INFINITY;
     expect("g", &arg, "inf", 3);
     expect("F", &arg, "INF", 3);
