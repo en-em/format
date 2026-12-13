@@ -162,6 +162,7 @@ as one significant digit, as specified by the C conversion functions.
 - b: binary.
 - c: emit the integer as one byte; the value must be in the range 0..UCHAR_MAX.
 - d: decimal.
+- n: locale-aware decimal formatting using the current locale's grouping pattern and thousands separator.
 - o: octal, with a 0o prefix in alternate form.
 - x/X: hexadecimal with lowercase/uppercase digits and 0x/0X alternate prefix.
 
@@ -176,15 +177,16 @@ precision limits the number of bytes emitted.
 
 ### Floating-point formatting
 
-Floating-point types e/E, f/F, g/G, and % are implemented. The argument is
+Floating-point types e/E, f/F, g/G, n, and % are implemented. The argument is
 stored as long double. The default type is g. The % type multiplies the value
 by 100, formats it using fixed-point notation, and appends a percent sign.
 Floating-point conversion uses the C numeric locale regardless of the
 process/thread locale. The locale override is limited to the conversion call;
 stream callbacks run after the caller's locale has been restored. A bounded
 intermediate buffer is used, so excessively large precision or output returns
-FORMAT_RANGE_ERROR. The n type is reserved for possible future locale-aware
-numeric presentation.
+FORMAT_RANGE_ERROR. The `n` presentation uses the locale snapshot captured
+at the beginning of the top-level formatting call to substitute the decimal
+point and group integral digits.
 
 ### Pointers
 
