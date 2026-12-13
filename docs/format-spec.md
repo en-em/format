@@ -131,7 +131,8 @@ toward field width and are applied to precision-added leading zeroes and
 zero-padding digits. Grouping follows `localeconv()->grouping`: nonzero bytes
 specify successive group sizes, zero repeats the preceding size, and `CHAR_MAX`
 stops further grouping. Multi-byte separators are emitted as-is and their full
-byte lengths count toward width. Grouping is not supported for character,
+byte lengths count toward width. Do not combine `n` with explicit `,` or `_`
+grouping. Grouping is not supported for character,
 string, or pointer presentations.
 
 For floating-point values, the `z` flag is applied after conversion and rounding,
