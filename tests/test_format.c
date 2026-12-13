@@ -71,7 +71,12 @@ static void expect(const char *spec, const format_argument *arg,
                    const char *expected, size_t expected_length)
 {
     test_sink sink = {{0}, 0, 0, 0};
-    assert(run_format(spec, arg, &sink) == FORMAT_OK);
+    format_error error = run_format(spec, arg, &sink);
+    if (error != FORMAT_OK) {
+        fprintf(stderr, "Formatting failed for spec '%s': %d\\n",
+                spec, (int)error);
+        exit(EXIT_FAILURE);
+    }
     if (sink.length != expected_length ||
         memcmp(sink.bytes, expected, expected_length) != 0) {
         size_t i;
