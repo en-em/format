@@ -19,6 +19,7 @@ typedef struct parsed_spec {
     int alternate;
     int zero;
     size_t width;
+    char grouping;
     int has_precision;
     size_t precision;
     char type;
@@ -96,6 +97,7 @@ static format_error parse_spec(sized_string spec, parsed_spec *out)
     out->alternate = 0;
     out->zero = 0;
     out->width = 0;
+    out->grouping = '\0';
     out->has_precision = 0;
     out->precision = 0;
     out->type = '\0';
@@ -131,6 +133,8 @@ static format_error parse_spec(sized_string spec, parsed_spec *out)
         if (error != FORMAT_OK)
             return error;
     }
+    if (i < length && (spec.begin[i] == ',' || spec.begin[i] == '_'))
+        out->grouping = spec.begin[i++];
     if (i < length && spec.begin[i] == '.') {
         ++i;
         out->has_precision = 1;
@@ -229,26 +233,74 @@ static format_error write_repeated(format_stream *stream, char byte,
     return FORMAT_OK;
 }
 
+static size_t grouping_separators(size_t digit_count,
+                                   unsigned int group_size)
+{
+    return group_size == 0 || digit_count == 0
+               ? 0
+               : (digit_count - 1) / group_size;
+}
+
+static format_error write_grouped_digits(format_stream *stream,
+                                         size_t leading_zeros,
+                                         const char *digits,
+                                         size_t digit_count,
+                                         char separator,
+                                         unsigned int group_size)
+{
+    size_t total, i;
+    format_error error;
+
+    if (leading_zeros > SIZE_MAX - digit_count)
+        return FORMAT_RANGE_ERROR;
+    total = leading_zeros + digit_count;
+    for (i = 0; i < total; ++i) {
+        char byte;
+        if (i != 0 && group_size != 0 &&
+            (total - i) % group_size == 0) {
+            error = write_all(stream, &separator, 1);
+            if (error != FORMAT_OK)
+                return error;
+        }
+        byte = i < leading_zeros ? '0' : digits[i - leading_zeros];
+        error = write_all(stream, &byte, 1);
+        if (error != FORMAT_OK)
+            return error;
+    }
+    return FORMAT_OK;
+}
+
 static format_error emit_integer_field(format_stream *stream,
                                        const char *prefix,
                                        size_t prefix_length,
                                        size_t precision_zeros,
                                        const char *digits,
                                        size_t digit_count,
-                                       const parsed_spec *spec)
+                                       const parsed_spec *spec,
+                                       unsigned int base)
 {
-    size_t total, padding, left = 0, right = 0;
+    size_t digit_total, separators, total, padding, left = 0, right = 0;
+    size_t leading_zeros = precision_zeros;
+    unsigned int group_size = 0;
     alignment align = spec->align;
     char fill = (char)spec->fill;
     format_error error;
+    int zero_grouped_padding = 0;
 
     if (precision_zeros > SIZE_MAX - digit_count)
         return FORMAT_RANGE_ERROR;
-    total = precision_zeros + digit_count;
+    digit_total = precision_zeros + digit_count;
+    if (spec->grouping == ',')
+        group_size = 3;
+    else if (spec->grouping == '_')
+        group_size = base == 10 ? 3 : 4;
+    separators = grouping_separators(digit_total, group_size);
+    if (digit_total > SIZE_MAX - separators)
+        return FORMAT_RANGE_ERROR;
+    total = digit_total + separators;
     if (prefix_length > SIZE_MAX - total)
         return FORMAT_RANGE_ERROR;
     total += prefix_length;
-    padding = spec->width > total ? spec->width - total : 0;
 
     if (align == ALIGN_DEFAULT)
         align = ALIGN_RIGHT;
@@ -256,6 +308,37 @@ static format_error emit_integer_field(format_stream *stream,
         spec->align == ALIGN_DEFAULT) {
         align = ALIGN_INTERNAL;
         fill = '0';
+        zero_grouped_padding = group_size != 0;
+        if (zero_grouped_padding) {
+            padding = 0;
+            for (;;) {
+                size_t padded_digits, padded_separators, current;
+                if (digit_total > SIZE_MAX - padding)
+                    return FORMAT_RANGE_ERROR;
+                padded_digits = digit_total + padding;
+                padded_separators =
+                    grouping_separators(padded_digits, group_size);
+                if (padded_digits > SIZE_MAX - padded_separators)
+                    return FORMAT_RANGE_ERROR;
+                current = padded_digits + padded_separators;
+                if (prefix_length > SIZE_MAX - current)
+                    return FORMAT_RANGE_ERROR;
+                current += prefix_length;
+                if (current >= spec->width)
+                    break;
+                if (spec->width - current > SIZE_MAX - padding)
+                    return FORMAT_RANGE_ERROR;
+                padding += spec->width - current;
+            }
+            if (precision_zeros > SIZE_MAX - padding)
+                return FORMAT_RANGE_ERROR;
+            leading_zeros += padding;
+            padding = 0;
+        } else {
+            padding = spec->width > total ? spec->width - total : 0;
+        }
+    } else {
+        padding = spec->width > total ? spec->width - total : 0;
     }
 
     if (align == ALIGN_LEFT)
@@ -273,15 +356,13 @@ static format_error emit_integer_field(format_stream *stream,
     error = write_all(stream, prefix, prefix_length);
     if (error != FORMAT_OK)
         return error;
-    if (align == ALIGN_INTERNAL) {
+    if (align == ALIGN_INTERNAL && !zero_grouped_padding) {
         error = write_repeated(stream, fill, padding);
         if (error != FORMAT_OK)
             return error;
     }
-    error = write_repeated(stream, '0', precision_zeros);
-    if (error != FORMAT_OK)
-        return error;
-    error = write_all(stream, digits, digit_count);
+    error = write_grouped_digits(stream, leading_zeros, digits, digit_count,
+                                 spec->grouping, group_size);
     if (error != FORMAT_OK)
         return error;
     return write_repeated(stream, fill, right);
@@ -308,7 +389,8 @@ static format_error format_character(format_stream *stream,
 
     if ((spec->type != '\0' && spec->type != 'c') ||
         spec->sign != '-' || spec->alternate || spec->zero ||
-        spec->has_precision || spec->align == ALIGN_INTERNAL)
+        spec->grouping != '\0' || spec->has_precision ||
+        spec->align == ALIGN_INTERNAL)
         return FORMAT_TYPE_MISMATCH;
     return emit_field(stream, "", 0, &body, 1, spec, 0);
 }
@@ -331,7 +413,8 @@ static format_error format_integer(format_stream *stream,
     if (type == 'c') {
         unsigned char c;
         if (spec->sign != '-' || spec->alternate || spec->zero ||
-            spec->has_precision || spec->align == ALIGN_INTERNAL)
+            spec->grouping != '\0' || spec->has_precision ||
+            spec->align == ALIGN_INTERNAL)
             return FORMAT_TYPE_MISMATCH;
         if (is_signed) {
             intmax_t v = argument->value.signed_integer;
@@ -355,6 +438,9 @@ static format_error format_integer(format_stream *stream,
     case 'X': base = 16; uppercase = 1; break;
     default: return FORMAT_TYPE_MISMATCH;
     }
+    if (spec->grouping == ',' && base != 10)
+        return FORMAT_TYPE_MISMATCH;
+
     if (is_signed) {
         intmax_t value = argument->value.signed_integer;
         if (value < 0) {
@@ -389,7 +475,7 @@ static format_error format_integer(format_stream *stream,
                               : (uppercase ? 'X' : 'x');
     }
     return emit_integer_field(stream, prefix, prefix_length,
-                              precision_zeros, body, digits, spec);
+                              precision_zeros, body, digits, spec, base);
 }
 
 static format_error format_pointer(format_stream *stream,
@@ -403,7 +489,8 @@ static format_error format_pointer(format_stream *stream,
     uintptr_t value;
 
     if ((spec->type != '\0' && spec->type != 'p') ||
-        spec->sign != '-' || spec->alternate || spec->has_precision)
+        spec->sign != '-' || spec->alternate || spec->grouping != '\0' ||
+        spec->has_precision)
         return FORMAT_TYPE_MISMATCH;
 
     value = (uintptr_t)argument->value.pointer;
@@ -423,6 +510,92 @@ static format_error format_pointer(format_stream *stream,
     (void)spec;
     return FORMAT_RANGE_ERROR;
 #endif
+}
+
+static format_error emit_grouped_float(format_stream *stream,
+                                         const char *prefix,
+                                         size_t prefix_length,
+                                         const char *body,
+                                         size_t body_length,
+                                         size_t integral_length,
+                                         const parsed_spec *spec)
+{
+    size_t separators = grouping_separators(integral_length, 3);
+    size_t total, padding, left = 0, right = 0;
+    size_t zero_padding = 0;
+    alignment align = spec->align;
+    char fill = (char)spec->fill;
+    format_error error;
+    int grouped_zero_padding = 0;
+
+    if (body_length > SIZE_MAX - separators)
+        return FORMAT_RANGE_ERROR;
+    total = body_length + separators;
+    if (prefix_length > SIZE_MAX - total)
+        return FORMAT_RANGE_ERROR;
+    total += prefix_length;
+
+    if (align == ALIGN_DEFAULT)
+        align = ALIGN_RIGHT;
+    if (spec->zero && spec->align == ALIGN_DEFAULT) {
+        grouped_zero_padding = 1;
+        fill = '0';
+        zero_padding = 0;
+        for (;;) {
+            size_t digits, extra_separators, current;
+            if (integral_length > SIZE_MAX - zero_padding)
+                return FORMAT_RANGE_ERROR;
+            digits = integral_length + zero_padding;
+            extra_separators = grouping_separators(digits, 3);
+            if (body_length > SIZE_MAX - zero_padding)
+                return FORMAT_RANGE_ERROR;
+            current = body_length + zero_padding;
+            if (extra_separators > SIZE_MAX - current)
+                return FORMAT_RANGE_ERROR;
+            current += extra_separators;
+            if (prefix_length > SIZE_MAX - current)
+                return FORMAT_RANGE_ERROR;
+            current += prefix_length;
+            if (current >= spec->width)
+                break;
+            if (spec->width - current > SIZE_MAX - zero_padding)
+                return FORMAT_RANGE_ERROR;
+            zero_padding += spec->width - current;
+        }
+        padding = 0;
+    } else {
+        padding = spec->width > total ? spec->width - total : 0;
+    }
+
+    if (align == ALIGN_LEFT)
+        right = padding;
+    else if (align == ALIGN_CENTER) {
+        left = padding / 2;
+        right = padding - left;
+    } else if (align != ALIGN_INTERNAL) {
+        left = padding;
+    }
+
+    error = write_repeated(stream, fill, left);
+    if (error != FORMAT_OK)
+        return error;
+    error = write_all(stream, prefix, prefix_length);
+    if (error != FORMAT_OK)
+        return error;
+    if (align == ALIGN_INTERNAL && !grouped_zero_padding) {
+        error = write_repeated(stream, fill, padding);
+        if (error != FORMAT_OK)
+            return error;
+    }
+    error = write_grouped_digits(stream, zero_padding, body,
+                                 integral_length, spec->grouping, 3);
+    if (error != FORMAT_OK)
+        return error;
+    error = write_all(stream, body + integral_length,
+                      body_length - integral_length);
+    if (error != FORMAT_OK)
+        return error;
+    return write_repeated(stream, fill, right);
 }
 
 #define FORMAT_FLOAT_BUFFER_SIZE 8192
@@ -489,6 +662,20 @@ static format_error format_float(format_stream *stream,
         ++body_length;
     }
 
+    if (spec->grouping != '\0') {
+        size_t integral_length = 0;
+        while (integral_length < body_length &&
+               body[integral_length] >= '0' &&
+               body[integral_length] <= '9')
+            ++integral_length;
+        if (integral_length != 0)
+            return emit_grouped_float(stream,
+                                      body == buffer ? "" : prefix,
+                                      body == buffer ? 0 : 1,
+                                      body, body_length, integral_length,
+                                      spec);
+    }
+
     return emit_field(stream, body == buffer ? "" : prefix,
                       body == buffer ? 0 : 1, body, body_length, spec, 1);
 }
@@ -512,7 +699,7 @@ format_error en_em_format_one_argument(format_stream *stream, sized_string forma
         if (spec.type != '\0' && spec.type != 's')
             return FORMAT_TYPE_MISMATCH;
         if (spec.sign != '-' || spec.alternate || spec.zero ||
-            spec.align == ALIGN_INTERNAL)
+            spec.grouping != '\0' || spec.align == ALIGN_INTERNAL)
             return FORMAT_TYPE_MISMATCH;
         return format_string(stream, argument->value.string, &spec);
     case FORMAT_ARGUMENT_CHARACTER:
