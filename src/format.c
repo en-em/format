@@ -1000,6 +1000,8 @@ format_error en_em_format_one_argument_with_locale(
 
     if (stream == NULL || stream->write == NULL || argument == NULL)
         return FORMAT_IO_ERROR;
+    if (locale == NULL)
+        return FORMAT_LOCALE_ERROR;
     error = parse_spec(format_spec, &spec);
     if (error != FORMAT_OK)
         return error;
@@ -1041,6 +1043,8 @@ format_error en_em_format_one_argument(format_stream *stream,
     format_locale_context locale;
     format_error error;
 
+    if (stream == NULL || stream->write == NULL || argument == NULL)
+        return FORMAT_IO_ERROR;
     error = format_locale_context_init(&locale);
     if (error != FORMAT_OK)
         return error;
