@@ -153,9 +153,9 @@ int main(void)
     arg.value.unsigned_integer = 0;
     expect(".0d", &arg, "", 0);
     expect("#.0x", &arg, "0x", 2);
-    arg.value.unsigned_integer = 0x1234;
-    expect("_x", &arg, "1_234", 5);
-    expect("#_x", &arg, "0x1_234", 7);
+    arg.value.unsigned_integer = 0x12345;
+    expect("_x", &arg, "1_2345", 6);
+    expect("#_x", &arg, "0x1_2345", 8);
     expect("_b", &arg, "1_0010_0011_0100", 16);
     arg.value.unsigned_integer = 0x499602d2;
     expect("_x", &arg, "4996_02d2", 9);
