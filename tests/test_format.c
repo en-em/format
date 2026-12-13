@@ -81,10 +81,10 @@ static void expect(const char *spec, const format_argument *arg,
         fprintf(stderr, "Expected:");
         for (i = 0; i < expected_length; ++i)
             fprintf(stderr, " %02x", (unsigned int)(unsigned char)expected[i]);
-        fprintf(stderr, "\\nActual:");
+        fprintf(stderr, "\nActual:");
         for (i = 0; i < sink.length; ++i)
             fprintf(stderr, " %02x", (unsigned int)(unsigned char)sink.bytes[i]);
-        fprintf(stderr, "\\n");
+        fprintf(stderr, "\n");
         exit(EXIT_FAILURE);
     }
 }
