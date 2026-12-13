@@ -258,13 +258,14 @@ invalid input when the other required inputs are valid.
 - Keep output incremental and avoid dynamic allocation where practical.
 - Bounded stack buffers are acceptable for intermediate conversions.
 - Separate byte emission from character interpretation and width measurement.
-- Keep digit grouping and decimal-separator policy separate from conversion. Locale conventions are copied once per top-level formatting call; callers must coordinate concurrent process-global `setlocale()` changes. Locale conventions are snapshotted once per top-level formatting call; callers must coordinate concurrent process-global `setlocale()` changes.
+- Keep digit grouping and decimal-separator policy separate from conversion.
+- Copy locale conventions once per top-level formatting call so stream callbacks cannot invalidate the snapshot by changing the locale. Callers must coordinate concurrent process-global `setlocale()` changes.
 - Floating-point conversion uses a cached C numeric locale. POSIX temporarily
   selects it with uselocale() only around snprintf(); Windows passes it
   directly to _snprintf_s_l(). The locale object is retained for the lifetime
   of the process.
-- Keep formatting settings/context separate from parsing so future locale
-  support can be added without redesigning the public argument model.
+- Keep formatting settings/context separate from parsing so future formatting
+  extensions can be added without redesigning the public argument model.
 - The implementation is byte-oriented. Explicit `,` and `_` grouping remains locale-independent; `n` uses a per-call locale snapshot.
 - Leave room for multibyte fill sequences and Unicode/display-width measurement.
 
