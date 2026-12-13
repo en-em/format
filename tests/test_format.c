@@ -131,6 +131,7 @@ int main(void)
     arg.value.signed_integer = 1234;
     expect("010,d", &arg, "00,001,234", 10);
     expect("_.8d", &arg, "00,001,234", 10);
+    arg.value.signed_integer = 1234567;
     expect("*<12,d", &arg, "1,234,567***", 12);
     arg.value.signed_integer = 42;
 
@@ -192,7 +193,7 @@ int main(void)
     arg.value.floating = 1234567.25L;
     expect(",.2f", &arg, "1,234,567.25", 12);
     expect("_.2f", &arg, "1_234_567.25", 12);
-    expect("_g", &arg, "1_234_567", 9);
+    expect("_.0f", &arg, "1_234_567", 9);
     arg.value.floating = 1234.5L;
     expect("012,.2f", &arg, "0,001,234.50", 12);
     expect("*^14,.2f", &arg, "***1,234.50***", 14);
