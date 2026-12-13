@@ -72,8 +72,21 @@ static void expect(const char *spec, const format_argument *arg,
 {
     test_sink sink = {{0}, 0, 0, 0};
     assert(run_format(spec, arg, &sink) == FORMAT_OK);
-    assert(sink.length == expected_length);
-    assert(memcmp(sink.bytes, expected, expected_length) == 0);
+    if (sink.length != expected_length ||
+        memcmp(sink.bytes, expected, expected_length) != 0) {
+        size_t i;
+        fprintf(stderr, "Mismatch for spec '%s': expected %lu bytes, got %lu\n",
+                spec, (unsigned long)expected_length,
+                (unsigned long)sink.length);
+        fprintf(stderr, "Expected:");
+        for (i = 0; i < expected_length; ++i)
+            fprintf(stderr, " %02x", (unsigned int)(unsigned char)expected[i]);
+        fprintf(stderr, "\\nActual:");
+        for (i = 0; i < sink.length; ++i)
+            fprintf(stderr, " %02x", (unsigned int)(unsigned char)sink.bytes[i]);
+        fprintf(stderr, "\\n");
+        exit(EXIT_FAILURE);
+    }
 }
 
 int main(void)
