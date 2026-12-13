@@ -248,26 +248,34 @@ static format_error write_grouped_digits(format_stream *stream,
                                          char separator,
                                          unsigned int group_size)
 {
-    size_t total, i;
+    char buffer[32];
+    size_t total, i, used = 0;
     format_error error;
 
     if (leading_zeros > SIZE_MAX - digit_count)
         return FORMAT_RANGE_ERROR;
     total = leading_zeros + digit_count;
     for (i = 0; i < total; ++i) {
-        char byte;
         if (i != 0 && group_size != 0 &&
             (total - i) % group_size == 0) {
-            error = write_all(stream, &separator, 1);
+            buffer[used++] = separator;
+            if (used == sizeof buffer) {
+                error = write_all(stream, buffer, used);
+                if (error != FORMAT_OK)
+                    return error;
+                used = 0;
+            }
+        }
+        buffer[used++] = i < leading_zeros ? '0'
+                                           : digits[i - leading_zeros];
+        if (used == sizeof buffer) {
+            error = write_all(stream, buffer, used);
             if (error != FORMAT_OK)
                 return error;
+            used = 0;
         }
-        byte = i < leading_zeros ? '0' : digits[i - leading_zeros];
-        error = write_all(stream, &byte, 1);
-        if (error != FORMAT_OK)
-            return error;
     }
-    return FORMAT_OK;
+    return used == 0 ? FORMAT_OK : write_all(stream, buffer, used);
 }
 
 static format_error emit_integer_field(format_stream *stream,
