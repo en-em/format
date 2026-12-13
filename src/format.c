@@ -404,7 +404,7 @@ static int locale_group_boundary(const format_locale_context *locale,
                                  size_t digit_count, size_t left_index)
 {
     size_t right_count = digit_count - left_index;
-    size_t grouping_length = strlen(locale->grouping);
+    size_t grouping_length = locale->grouping_length;
     size_t index = 0, cumulative = 0;
     unsigned int previous = 0;
 
