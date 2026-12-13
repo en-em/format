@@ -111,8 +111,8 @@ The current implementation includes:
 - Automatic and positional replacement fields, escaped braces, and the four
   public output macros.
 
-Locale-aware numeric separators and UTF-8/code-point-aware width and
-precision are not implemented yet. The specification document distinguishes
+Locale-aware numeric formatting is available through the `n` presentation.
+UTF-8/code-point-aware width and precision are not implemented yet. The specification document distinguishes
 implemented behavior from reserved or planned extensions.
 
 ## CI
