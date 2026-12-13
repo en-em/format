@@ -230,8 +230,8 @@ int main(void)
     expect(".2f", &arg, "-0.00", 5);
     expect("z.2f", &arg, "0.00", 4);
     expect("z010,.2f", &arg, "000,000.00", 10);
-    expect("z+.2f", &arg, "+0.00", 5);
-    expect("z .2f", &arg, " 0.00", 5);
+    expect("+z.2f", &arg, "+0.00", 5);
+    expect(" z.2f", &arg, " 0.00", 5);
     expect("z.2e", &arg, "-1.00e-04", 9);
     expect("z.2g", &arg, "-0.0001", 7);
     arg.value.floating = -0.00001L;
