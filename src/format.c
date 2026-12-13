@@ -3,6 +3,7 @@
 
 #include <limits.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef enum alignment {
     ALIGN_DEFAULT,
