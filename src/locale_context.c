@@ -28,6 +28,7 @@ format_error format_locale_context_init(format_locale_context *context)
         return FORMAT_LOCALE_ERROR;
 
     context->grouping = NULL;
+    context->grouping_length = 0;
     context->thousands_sep = NULL;
     context->thousands_sep_length = 0;
     context->decimal_point = NULL;
@@ -47,6 +48,7 @@ format_error format_locale_context_init(format_locale_context *context)
         return FORMAT_LOCALE_ERROR;
     }
 
+    context->grouping_length = strlen(context->grouping);
     context->thousands_sep_length = strlen(context->thousands_sep);
     context->decimal_point_length = strlen(context->decimal_point);
     return FORMAT_OK;
@@ -60,6 +62,7 @@ void format_locale_context_destroy(format_locale_context *context)
     free(context->thousands_sep);
     free(context->decimal_point);
     context->grouping = NULL;
+    context->grouping_length = 0;
     context->thousands_sep = NULL;
     context->thousands_sep_length = 0;
     context->decimal_point = NULL;
