@@ -103,7 +103,8 @@ The current implementation includes:
 - Signed and unsigned integers in binary, character, decimal, octal, and
   hexadecimal forms, including sign, alternate form, and precision.
 - Floating-point values using `e`, `E`, `f`, `F`, `g`, `G`, and percent
-  conversions, with locale-independent grouping of integral digits.
+  conversions, including `z` normalization of negative values rounded to zero,
+  with locale-independent grouping of integral digits.
 - Locale-independent digit grouping for decimal integers (comma or
   underscore) and non-decimal integers (underscore).
 - Hexadecimal pointer formatting.

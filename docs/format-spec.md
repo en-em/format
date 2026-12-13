@@ -53,7 +53,7 @@ The current formatter supports:
 - Stream callbacks that make partial progress; the formatter retries the
   remaining suffix.
 
-The z flag is reserved for future floating-point negative-zero normalization.
+The `z` flag is implemented for floating-point presentations. After rounding to the requested precision, a result whose formatted mantissa is zero is emitted without a negative sign. This also applies to negative zero. A negative value that remains nonzero retains its sign. Explicit `+` and space sign options are applied to the normalized zero. The flag is rejected for non-floating-point arguments.
 Digit grouping is implemented for decimal integers and floating-point values:
 comma and underscore group the integral digits in threes. Underscore grouping
 also works for binary, octal, and hexadecimal integers, grouping digits in
@@ -90,7 +90,8 @@ padding is odd.
 
 For unsigned integers, plus and space are meaningful for nonnegative values.
 A minus sign is never emitted for an unsigned integer. Floating-point values
-use the sign of the converted value, including negative zero.
+use the sign of the converted value, including negative zero, unless the `z` flag
+normalizes a rounded zero to positive zero.
 
 ### Other flags
 
@@ -101,7 +102,7 @@ use the sign of the converted value, including negative zero.
   specified. Zero padding occurs after the sign. For integers, the 0 flag is
   ignored when precision is specified; for floating-point values it continues
   to control width padding.
-- z is reserved for future floating-point negative-zero normalization.
+- z removes the negative sign from a floating-point result that rounds to zero at the requested precision. It follows the sign option and precedes `#` in the format specification.
 
 ### Width
 
@@ -123,6 +124,10 @@ digits in groups of three; fractional and exponent digits are not grouped.
 Grouping is locale-independent. It applies to precision-added leading zeroes
 and to zero-padding digits, and grouping separators count toward field width.
 Grouping is not supported for character, string, or pointer presentations.
+
+For floating-point values, the `z` flag is applied after conversion and rounding,
+so values that round to zero lose a negative sign while values that remain nonzero
+retain it. Without `z`, negative-zero behavior is unchanged.
 
 String precision is the maximum number of bytes emitted. Integer precision is
 the minimum number of digits, excluding any sign or base prefix. Leading zeroes

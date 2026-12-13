@@ -3,6 +3,7 @@
 
 #include <limits.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef enum alignment {
     ALIGN_DEFAULT,
@@ -16,6 +17,7 @@ typedef struct parsed_spec {
     unsigned char fill;
     alignment align;
     char sign;
+    int z;
     int alternate;
     int zero;
     size_t width;
@@ -94,6 +96,7 @@ static format_error parse_spec(sized_string spec, parsed_spec *out)
     out->fill = (unsigned char)' ';
     out->align = ALIGN_DEFAULT;
     out->sign = '-';
+    out->z = 0;
     out->alternate = 0;
     out->zero = 0;
     out->width = 0;
@@ -119,6 +122,10 @@ static format_error parse_spec(sized_string spec, parsed_spec *out)
     if (i < length && (spec.begin[i] == '+' || spec.begin[i] == '-' ||
                        spec.begin[i] == ' ')) {
         out->sign = spec.begin[i++];
+    }
+    if (i < length && spec.begin[i] == 'z') {
+        out->z = 1;
+        ++i;
     }
     if (i < length && spec.begin[i] == '#') {
         out->alternate = 1;
@@ -641,6 +648,23 @@ static format_error emit_grouped_float(format_stream *stream,
 
 #define FORMAT_FLOAT_BUFFER_SIZE 8192
 
+static int float_mantissa_is_zero(const char *text, size_t length)
+{
+    size_t i;
+    int saw_digit = 0;
+
+    for (i = 0; i < length; ++i) {
+        if (text[i] == 'e' || text[i] == 'E')
+            break;
+        if (text[i] >= '0' && text[i] <= '9') {
+            saw_digit = 1;
+            if (text[i] != '0')
+                return 0;
+        }
+    }
+    return saw_digit;
+}
+
 static format_error format_float(format_stream *stream,
                                  const format_argument *argument,
                                  const parsed_spec *spec)
@@ -689,6 +713,16 @@ static format_error format_float(format_stream *stream,
         return FORMAT_RANGE_ERROR;
 
     body_length = (size_t)result;
+    if (spec->z && body_length > 1 && buffer[0] == '-' &&
+        float_mantissa_is_zero(buffer + 1, body_length - 1)) {
+        if (spec->sign == '+' || spec->sign == ' ') {
+            buffer[0] = spec->sign;
+        } else {
+            memmove(buffer, buffer + 1, body_length);
+            --result;
+            --body_length;
+        }
+    }
     if (body_length != 0 &&
         (buffer[0] == '-' || buffer[0] == '+' || buffer[0] == ' ')) {
         prefix[0] = buffer[0];
@@ -734,6 +768,8 @@ format_error en_em_format_one_argument(format_stream *stream, sized_string forma
         return error;
     if (spec.type != '\0' && !is_known_type(spec.type))
         return FORMAT_INVALID_SPEC;
+    if (spec.z && argument->type != FORMAT_ARGUMENT_FLOAT)
+        return FORMAT_TYPE_MISMATCH;
 
     switch (argument->type) {
     case FORMAT_ARGUMENT_STRING:
