@@ -317,17 +317,17 @@ int main(void)
 
     TEST_PROGRESS("locale-aware numeric formatting");
     {
-        static const char grouping[] = { 3, 2, 0 };
-        static const char thousands[] = "::";
-        static const char decimal[] = "!!";
+        char grouping[] = { 3, 2, 0 };
+        char thousands[] = "::";
+        char decimal[] = "!!";
         format_locale_context locale;
         test_sink sink = {{0}, 0, 0, 0};
 
-        locale.grouping = (char *)grouping;
+        locale.grouping = grouping;
         locale.grouping_length = 2;
-        locale.thousands_sep = (char *)thousands;
+        locale.thousands_sep = thousands;
         locale.thousands_sep_length = 2;
-        locale.decimal_point = (char *)decimal;
+        locale.decimal_point = decimal;
         locale.decimal_point_length = 2;
 
         arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
