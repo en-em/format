@@ -357,6 +357,18 @@ int main(void)
         memset(&sink, 0, sizeof sink);
         assert(run_format_locale(",n", &arg, &sink, &locale) ==
                FORMAT_TYPE_MISMATCH);
+
+        {
+            char stop_grouping[] = { 3, CHAR_MAX, 0 };
+            locale.grouping = stop_grouping;
+            locale.grouping_length = 2;
+            memset(&sink, 0, sizeof sink);
+            arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
+            arg.value.unsigned_integer = UINTMAX_C(123456789);
+            assert(run_format_locale("n", &arg, &sink, &locale) == FORMAT_OK);
+            assert(sink.length == 11);
+            assert(memcmp(sink.bytes, "123456::789", 11) == 0);
+        }
     }
 
     TEST_PROGRESS("pointer formatting");
