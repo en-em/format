@@ -216,11 +216,11 @@ int main(void)
     expect("z%", &arg, "0.000000%", 9);
     expect("z.2e", &arg, "0.00e+00", 8);
     expect("z.2g", &arg, "0", 1);
-    expect("z+f", &arg, "+0.000000", 9);
-    expect("z f", &arg, " 0.000000", 9);
+    expect("+zf", &arg, "+0.000000", 9);
+    expect(" zf", &arg, " 0.000000", 9);
     expect("z#.0f", &arg, "0.", 2);
     expect("z010.2f", &arg, "0000000.00", 10);
-    expect("z+010.2f", &arg, "+000000.00", 10);
+    expect("+z010.2f", &arg, "+000000.00", 10);
     arg.value.floating = -0.0001L;
     expect(".2f", &arg, "-0.00", 5);
     expect("z.2f", &arg, "0.00", 4);
@@ -241,8 +241,11 @@ int main(void)
         assert(run_format("zf", &nonfloat, &nonfloat_sink) ==
                FORMAT_TYPE_MISMATCH);
         nonfloat.type = FORMAT_ARGUMENT_STRING;
-        nonfloat.value.string.begin = "x";
-        nonfloat.value.string.end = "x" + 1;
+        {
+            static const char text[] = "x";
+            nonfloat.value.string.begin = text;
+            nonfloat.value.string.end = text + sizeof text - 1;
+        }
         assert(run_format("z", &nonfloat, &nonfloat_sink) ==
                FORMAT_TYPE_MISMATCH);
     }
