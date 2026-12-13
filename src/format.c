@@ -310,7 +310,7 @@ static format_error emit_integer_field(format_stream *stream,
         fill = '0';
         zero_grouped_padding = group_size != 0;
         if (zero_grouped_padding) {
-            padding = 0;
+            padding = spec->width > total ? spec->width - total : 0;
             for (;;) {
                 size_t padded_digits, padded_separators, current;
                 if (digit_total > SIZE_MAX - padding)
@@ -324,11 +324,26 @@ static format_error emit_integer_field(format_stream *stream,
                 if (prefix_length > SIZE_MAX - current)
                     return FORMAT_RANGE_ERROR;
                 current += prefix_length;
-                if (current >= spec->width)
-                    break;
-                if (spec->width - current > SIZE_MAX - padding)
-                    return FORMAT_RANGE_ERROR;
-                padding += spec->width - current;
+                if (current < spec->width) {
+                    if (spec->width - current > SIZE_MAX - padding)
+                        return FORMAT_RANGE_ERROR;
+                    padding += spec->width - current;
+                    continue;
+                }
+                if (padding != 0) {
+                    size_t previous_digits = padded_digits - 1;
+                    size_t previous_separators =
+                        grouping_separators(previous_digits, group_size);
+                    size_t previous = previous_digits + previous_separators;
+                    if (prefix_length > SIZE_MAX - previous)
+                        return FORMAT_RANGE_ERROR;
+                    previous += prefix_length;
+                    if (previous >= spec->width) {
+                        --padding;
+                        continue;
+                    }
+                }
+                break;
             }
             if (precision_zeros > SIZE_MAX - padding)
                 return FORMAT_RANGE_ERROR;
@@ -540,7 +555,7 @@ static format_error emit_grouped_float(format_stream *stream,
     if (spec->zero && spec->align == ALIGN_DEFAULT) {
         grouped_zero_padding = 1;
         fill = '0';
-        zero_padding = 0;
+        zero_padding = spec->width > total ? spec->width - total : 0;
         for (;;) {
             size_t digits, extra_separators, current;
             if (integral_length > SIZE_MAX - zero_padding)
@@ -556,11 +571,29 @@ static format_error emit_grouped_float(format_stream *stream,
             if (prefix_length > SIZE_MAX - current)
                 return FORMAT_RANGE_ERROR;
             current += prefix_length;
-            if (current >= spec->width)
-                break;
-            if (spec->width - current > SIZE_MAX - zero_padding)
-                return FORMAT_RANGE_ERROR;
-            zero_padding += spec->width - current;
+            if (current < spec->width) {
+                if (spec->width - current > SIZE_MAX - zero_padding)
+                    return FORMAT_RANGE_ERROR;
+                zero_padding += spec->width - current;
+                continue;
+            }
+            if (zero_padding != 0) {
+                size_t previous_digits = digits - 1;
+                size_t previous_separators =
+                    grouping_separators(previous_digits, 3);
+                size_t previous = body_length + zero_padding - 1;
+                if (previous_separators > SIZE_MAX - previous)
+                    return FORMAT_RANGE_ERROR;
+                previous += previous_separators;
+                if (prefix_length > SIZE_MAX - previous)
+                    return FORMAT_RANGE_ERROR;
+                previous += prefix_length;
+                if (previous >= spec->width) {
+                    --zero_padding;
+                    continue;
+                }
+            }
+            break;
         }
         padding = 0;
     } else {
