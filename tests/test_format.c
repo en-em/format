@@ -94,6 +94,16 @@ static void expect(const char *spec, const format_argument *arg,
     }
 }
 
+static format_error run_format_locale(
+    const char *spec, const format_argument *arg, test_sink *sink,
+    const format_locale_context *locale)
+{
+    sized_string format_spec = { spec, spec + strlen(spec) };
+    format_stream stream = { sink, sink_write };
+    return en_em_format_one_argument_with_locale(&stream, format_spec,
+                                                  arg, locale);
+}
+
 int main(void)
 {
     static const char raw[] = {'A', '\0', 'B'};
@@ -304,6 +314,45 @@ int main(void)
     }
 #endif
 
+
+    TEST_PROGRESS("locale-aware numeric formatting");
+    {
+        static const char grouping[] = { 3, 2, 0 };
+        static const char thousands[] = "::";
+        static const char decimal[] = "!!";
+        format_locale_context locale;
+        test_sink sink = {{0}, 0, 0, 0};
+
+        locale.grouping = (char *)grouping;
+        locale.grouping_length = 2;
+        locale.thousands_sep = (char *)thousands;
+        locale.thousands_sep_length = 2;
+        locale.decimal_point = (char *)decimal;
+        locale.decimal_point_length = 2;
+
+        arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
+        arg.value.unsigned_integer = UINTMAX_C(1234567890);
+        assert(run_format_locale("n", &arg, &sink, &locale) == FORMAT_OK);
+        assert(sink.length == 18);
+        assert(memcmp(sink.bytes, "1::23::45::67::890", 18) == 0);
+
+        memset(&sink, 0, sizeof sink);
+        arg.value.unsigned_integer = 12345;
+        assert(run_format_locale(">10n", &arg, &sink, &locale) == FORMAT_OK);
+        assert(sink.length == 10);
+        assert(memcmp(sink.bytes, "   12::345", 10) == 0);
+
+        memset(&sink, 0, sizeof sink);
+        arg.type = FORMAT_ARGUMENT_FLOAT;
+        arg.value.floating = 12345.5L;
+        assert(run_format_locale("n", &arg, &sink, &locale) == FORMAT_OK);
+        assert(sink.length == 10);
+        assert(memcmp(sink.bytes, "12::345!!5", 10) == 0);
+
+        memset(&sink, 0, sizeof sink);
+        assert(run_format_locale(",n", &arg, &sink, &locale) ==
+               FORMAT_TYPE_MISMATCH);
+    }
 
     TEST_PROGRESS("pointer formatting");
     {
