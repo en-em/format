@@ -42,8 +42,8 @@ The current formatter supports:
 
 - Strings: s (or the empty/default type), byte-accurate output, precision,
   width, fill, and left/right/center alignment.
-- Signed and unsigned integers: b, c, d, o, x, X (or empty/default d).
-- Floating-point values: e, E, f, F, g, G, and % (or empty/default g).
+- Signed and unsigned integers: b, c, d, n, o, x, X (or empty/default d).
+- Floating-point values: e, E, f, F, g, G, n, and % (or empty/default g).
 - Pointers: p (or empty/default p), rendered as lowercase hexadecimal with
   a 0x prefix.
 - Integer and floating-point sign options (+, -, and space), alternate form
@@ -123,9 +123,16 @@ underscores every three digits. For binary, octal, and hexadecimal integer
 presentations, only `_` is supported, inserting an underscore every four
 digits. For floating-point presentations, both separators group the integral
 digits in groups of three; fractional and exponent digits are not grouped.
-Grouping is locale-independent. It applies to precision-added leading zeroes
-and to zero-padding digits, and grouping separators count toward field width.
-Grouping is not supported for character, string, or pointer presentations.
+The explicit `,` and `_` grouping options are locale-independent. The `n`
+presentation uses the current locale's grouping pattern and thousands separator
+for decimal integers and the integral part of floating-point values. The locale's
+decimal point replaces `.` in floating-point output. Locale separators count
+toward field width and are applied to precision-added leading zeroes and
+zero-padding digits. Grouping follows `localeconv()->grouping`: nonzero bytes
+specify successive group sizes, zero repeats the preceding size, and `CHAR_MAX`
+stops further grouping. Multi-byte separators are emitted as-is and their full
+byte lengths count toward width. Grouping is not supported for character,
+string, or pointer presentations.
 
 For floating-point values, the `z` flag is applied after conversion and rounding,
 so values that round to zero lose a negative sign while values that remain nonzero
@@ -249,7 +256,7 @@ invalid input when the other required inputs are valid.
 - Keep output incremental and avoid dynamic allocation where practical.
 - Bounded stack buffers are acceptable for intermediate conversions.
 - Separate byte emission from character interpretation and width measurement.
-- Keep digit grouping and decimal-separator policy separate from conversion. Locale conventions are snapshotted once per top-level formatting call; callers must coordinate concurrent process-global `setlocale()` changes.
+- Keep digit grouping and decimal-separator policy separate from conversion. Locale conventions are copied once per top-level formatting call; callers must coordinate concurrent process-global `setlocale()` changes. Locale conventions are snapshotted once per top-level formatting call; callers must coordinate concurrent process-global `setlocale()` changes.
 - Floating-point conversion uses a cached C numeric locale. POSIX temporarily
   selects it with uselocale() only around snprintf(); Windows passes it
   directly to _snprintf_s_l(). The locale object is retained for the lifetime
