@@ -38,7 +38,6 @@ format_error format_counted(format_stream *stream, sized_string spec,
     e = en_em_format_one_argument_with_locale(&wrapper, spec, argument,
                                               &locale);
     format_locale_context_destroy(&locale);
-    format_locale_context_destroy(&locale);
     *written = c.count;
     return c.range_error ? FORMAT_RANGE_ERROR : e;
 }
@@ -137,6 +136,7 @@ format_error fmt_print_interpolate(format_stream *stream, const char *text,
             if (e != FORMAT_OK) break;
         }
     }
+    format_locale_context_destroy(&locale);
     *written = c.count;
     return c.range_error ? FORMAT_RANGE_ERROR : e;
 }
