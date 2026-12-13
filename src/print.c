@@ -29,10 +29,16 @@ format_error format_counted(format_stream *stream, sized_string spec,
     counting_stream c;
     format_stream wrapper;
     format_error e;
+    format_locale_context locale;
     if (!written || !stream || !stream->write) return FORMAT_IO_ERROR;
+    *written = 0;
     c.destination = stream; c.count = 0; c.range_error = 0;
     wrapper.data = &c; wrapper.write = counting_write;
-    e = en_em_format_one_argument(&wrapper, spec, argument);
+    e = format_locale_context_init(&locale);
+    if (e != FORMAT_OK) return e;
+    e = en_em_format_one_argument_with_locale(&wrapper, spec, argument,
+                                              &locale);
+    format_locale_context_destroy(&locale);
     *written = c.count;
     return c.range_error ? FORMAT_RANGE_ERROR : e;
 }
@@ -58,10 +64,14 @@ format_error fmt_print_interpolate(format_stream *stream, const char *text,
     size_t i = 0, len, auto_index = 0;
     int mode = 0; /* 1 automatic, 2 explicit */
     format_error e = FORMAT_OK;
+    format_locale_context locale;
 
     if (!written || !stream || !stream->write || !text ||
         (argc && !argv)) return FORMAT_INVALID_SPEC;
     if (argc > 64) return FORMAT_RANGE_ERROR;
+    *written = 0;
+    e = format_locale_context_init(&locale);
+    if (e != FORMAT_OK) return e;
     c.destination = stream; c.count = 0; c.range_error = 0;
     out.data = &c; out.write = counting_write;
     len = strlen(text);
@@ -123,10 +133,12 @@ format_error fmt_print_interpolate(format_stream *stream, const char *text,
             if (pos >= argc) { e = FORMAT_MISSING_ARGUMENT; break; }
             spec.begin = text + spec_start;
             spec.end = text + end;
-            e = en_em_format_one_argument(&out, spec, &argv[pos]);
+            e = en_em_format_one_argument_with_locale(&out, spec,
+                                                      &argv[pos], &locale);
             if (e != FORMAT_OK) break;
         }
     }
+    format_locale_context_destroy(&locale);
     *written = c.count;
     return c.range_error ? FORMAT_RANGE_ERROR : e;
 }

@@ -33,6 +33,10 @@ int main(void)
     static const char sixty_four[]="{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}";
     (void)sixty_four;
 
+    /* Locale-aware n uses the current locale snapshot for the whole call. */
+    n=fmt_snprintf(buffer,sizeof buffer,"{0:n} {1:n}",1234567,1234.5);
+    assert(n==14 && strcmp(buffer,"1234567 1234.5")==0);
+
     n=fmt_snprintf(buffer,sizeof buffer,"literal {{braces}}");
     assert(n==16 && strcmp(buffer,"literal {braces}")==0);
 

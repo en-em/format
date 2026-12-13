@@ -18,6 +18,7 @@ add_library(format STATIC
     src/format.c
     src/print.c
     src/float_locale.c
+    src/locale_context.c
 )
 add_library(format::format ALIAS format)
 set_target_properties(format PROPERTIES EXPORT_NAME format)

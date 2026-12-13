@@ -30,7 +30,7 @@ The intended grammar is byte-oriented:
     grouping    ::= "," | "_"
     precision   ::= DIGIT+
     type        ::= "b" | "c" | "d" | "e" | "E" | "f" | "F" | "g" | "G"
-                  | "o" | "s" | "x" | "X" | "%" | "p"
+                  | "n" | "o" | "s" | "x" | "X" | "%" | "p"
 
 The current implementation supports a deliberate subset of this grammar.
 Unsupported syntax is rejected with FORMAT_INVALID_SPEC. A valid option used
@@ -42,8 +42,8 @@ The current formatter supports:
 
 - Strings: s (or the empty/default type), byte-accurate output, precision,
   width, fill, and left/right/center alignment.
-- Signed and unsigned integers: b, c, d, o, x, X (or empty/default d).
-- Floating-point values: e, E, f, F, g, G, and % (or empty/default g).
+- Signed and unsigned integers: b, c, d, n, o, x, X (or empty/default d).
+- Floating-point values: e, E, f, F, g, G, n, and % (or empty/default g).
 - Pointers: p (or empty/default p), rendered as lowercase hexadecimal with
   a 0x prefix.
 - Integer and floating-point sign options (+, -, and space), alternate form
@@ -58,10 +58,12 @@ Digit grouping is implemented for decimal integers and floating-point values:
 comma and underscore group the integral digits in threes. Underscore grouping
 also works for binary, octal, and hexadecimal integers, grouping digits in
 fours. Comma grouping is not supported for non-decimal integer presentations.
-Grouping is independent of the process and calling-thread numeric locales.
-Floating-point conversion is independent of those locales as well: it uses
-the C numeric locale only while converting the number, then restores the
-caller's locale before writing to the stream. Unsupported or malformed syntax
+The `n` presentation selects locale-dependent decimal formatting for integers
+and floating-point values. It uses the current locale's `grouping`,
+`thousands_sep`, and `decimal_point` conventions. The explicit `,` and `_`
+grouping options remain locale-independent. Floating-point conversion itself
+continues to use the C numeric locale, with the locale restored before stream
+callbacks. Unsupported or malformed syntax
 returns FORMAT_INVALID_SPEC.
 
 ## Presentation options
@@ -121,9 +123,17 @@ underscores every three digits. For binary, octal, and hexadecimal integer
 presentations, only `_` is supported, inserting an underscore every four
 digits. For floating-point presentations, both separators group the integral
 digits in groups of three; fractional and exponent digits are not grouped.
-Grouping is locale-independent. It applies to precision-added leading zeroes
-and to zero-padding digits, and grouping separators count toward field width.
-Grouping is not supported for character, string, or pointer presentations.
+The explicit `,` and `_` grouping options are locale-independent. The `n`
+presentation uses the current locale's grouping pattern and thousands separator
+for decimal integers and the integral part of floating-point values. The locale's
+decimal point replaces `.` in floating-point output. Locale separators count
+toward field width and are applied to precision-added leading zeroes and
+zero-padding digits. Grouping follows `localeconv()->grouping`: nonzero bytes
+specify successive group sizes, zero repeats the preceding size, and `CHAR_MAX`
+stops further grouping. Multi-byte separators are emitted as-is and their full
+byte lengths count toward width. Do not combine `n` with explicit `,` or `_`
+grouping. Grouping is not supported for character,
+string, or pointer presentations.
 
 For floating-point values, the `z` flag is applied after conversion and rounding,
 so values that round to zero lose a negative sign while values that remain nonzero
@@ -142,9 +152,9 @@ as one significant digit, as specified by the C conversion functions.
 
 | Argument category | Accepted types | Default | Implementation |
 | --- | --- | --- | --- |
-| Signed integer | b c d o x X | d | Implemented |
-| Unsigned integer | b c d o x X | d | Implemented |
-| Floating point | e E f F g G % | g | Implemented |
+| Signed integer | b c d n o x X | d | Implemented |
+| Unsigned integer | b c d n o x X | d | Implemented |
+| Floating point | e E f F g G n % | g | Implemented |
 | String | s | s | Implemented |
 | Pointer | p | p | Implemented |
 
@@ -153,6 +163,7 @@ as one significant digit, as specified by the C conversion functions.
 - b: binary.
 - c: emit the integer as one byte; the value must be in the range 0..UCHAR_MAX.
 - d: decimal.
+- n: locale-aware decimal formatting using the current locale's grouping pattern and thousands separator.
 - o: octal, with a 0o prefix in alternate form.
 - x/X: hexadecimal with lowercase/uppercase digits and 0x/0X alternate prefix.
 
@@ -167,15 +178,16 @@ precision limits the number of bytes emitted.
 
 ### Floating-point formatting
 
-Floating-point types e/E, f/F, g/G, and % are implemented. The argument is
+Floating-point types e/E, f/F, g/G, n, and % are implemented. The argument is
 stored as long double. The default type is g. The % type multiplies the value
 by 100, formats it using fixed-point notation, and appends a percent sign.
 Floating-point conversion uses the C numeric locale regardless of the
 process/thread locale. The locale override is limited to the conversion call;
 stream callbacks run after the caller's locale has been restored. A bounded
 intermediate buffer is used, so excessively large precision or output returns
-FORMAT_RANGE_ERROR. The n type is reserved for possible future locale-aware
-numeric presentation.
+FORMAT_RANGE_ERROR. The `n` presentation uses the locale snapshot captured
+at the beginning of the top-level formatting call to substitute the decimal
+point and group integral digits.
 
 ### Pointers
 
@@ -248,13 +260,14 @@ invalid input when the other required inputs are valid.
 - Bounded stack buffers are acceptable for intermediate conversions.
 - Separate byte emission from character interpretation and width measurement.
 - Keep digit grouping and decimal-separator policy separate from conversion.
+- Copy locale conventions once per top-level formatting call so stream callbacks cannot invalidate the snapshot by changing the locale. Callers must coordinate concurrent process-global `setlocale()` changes.
 - Floating-point conversion uses a cached C numeric locale. POSIX temporarily
   selects it with uselocale() only around snprintf(); Windows passes it
   directly to _snprintf_s_l(). The locale object is retained for the lifetime
   of the process.
-- Keep formatting settings/context separate from parsing so future locale
-  support can be added without redesigning the public argument model.
-- The initial implementation is byte-oriented and locale-independent.
+- Keep formatting settings/context separate from parsing so future formatting
+  extensions can be added without redesigning the public argument model.
+- The implementation is byte-oriented. Explicit `,` and `_` grouping remains locale-independent; `n` uses a per-call locale snapshot.
 - Leave room for multibyte fill sequences and Unicode/display-width measurement.
 
 

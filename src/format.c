@@ -1,5 +1,6 @@
 #include "internal.h"
 #include "float_locale.h"
+#include "locale_context.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -37,7 +38,7 @@ static int is_known_type(char type)
     switch (type) {
     case 'b': case 'c': case 'd': case 'e': case 'E':
     case 'f': case 'F': case 'g': case 'G': case 'o':
-    case 's': case 'x': case 'X': case '%': case 'p':
+    case 's': case 'x': case 'X': case '%': case 'p': case 'n':
         return 1;
     default:
         return 0;
@@ -398,6 +399,213 @@ static format_error emit_integer_field(format_stream *stream,
     return write_repeated(stream, fill, right);
 }
 
+
+static int locale_group_boundary(const format_locale_context *locale,
+                                 size_t digit_count, size_t left_index)
+{
+    size_t right_count = digit_count - left_index;
+    size_t grouping_length = locale->grouping_length;
+    size_t index = 0, cumulative = 0;
+    unsigned int previous = 0;
+
+    for (;;) {
+        unsigned int group;
+        if (index < grouping_length) {
+            unsigned int value = (unsigned char)locale->grouping[index++];
+            if (value == (unsigned int)CHAR_MAX)
+                return 0;
+            if (value == 0) {
+                if (previous == 0)
+                    return 0;
+                group = previous;
+            } else {
+                group = value;
+                previous = value;
+            }
+        } else {
+            if (previous == 0)
+                return 0;
+            group = previous;
+        }
+
+        if (group > SIZE_MAX - cumulative)
+            return 0;
+        cumulative += group;
+        if (cumulative == right_count)
+            return 1;
+        if (cumulative > right_count)
+            return 0;
+    }
+}
+
+static size_t locale_group_separator_count(
+    const format_locale_context *locale, size_t digit_count)
+{
+    size_t i, count = 0;
+
+    if (locale->thousands_sep_length == 0 || locale->grouping[0] == '\0')
+        return 0;
+    for (i = 1; i < digit_count; ++i) {
+        if (locale_group_boundary(locale, digit_count, i))
+            ++count;
+    }
+    return count;
+}
+
+static format_error write_locale_grouped_digits(
+    format_stream *stream, const format_locale_context *locale,
+    size_t leading_zeros, const char *digits, size_t digit_count)
+{
+    char buffer[32];
+    size_t total, i, used = 0;
+    format_error error;
+
+    if (leading_zeros > SIZE_MAX - digit_count)
+        return FORMAT_RANGE_ERROR;
+    total = leading_zeros + digit_count;
+    for (i = 0; i < total; ++i) {
+        if (i != 0 && locale_group_boundary(locale, total, i)) {
+            if (used != 0) {
+                error = write_all(stream, buffer, used);
+                if (error != FORMAT_OK)
+                    return error;
+                used = 0;
+            }
+            error = write_all(stream, locale->thousands_sep,
+                              locale->thousands_sep_length);
+            if (error != FORMAT_OK)
+                return error;
+        }
+        buffer[used++] = i < leading_zeros ? '0'
+                                           : digits[i - leading_zeros];
+        if (used == sizeof buffer) {
+            error = write_all(stream, buffer, used);
+            if (error != FORMAT_OK)
+                return error;
+            used = 0;
+        }
+    }
+    return used == 0 ? FORMAT_OK : write_all(stream, buffer, used);
+}
+
+static format_error emit_locale_numeric(
+    format_stream *stream, const char *prefix, size_t prefix_length,
+    size_t leading_zeros, const char *digits, size_t digit_count,
+    const char *suffix, size_t suffix_length, int replace_decimal_point,
+    const format_locale_context *locale, const parsed_spec *spec,
+    int allow_zero_padding)
+{
+    size_t digit_total, separators, grouped_length, suffix_output_length;
+    size_t total, padding, left = 0, right = 0, zero_padding = 0;
+    alignment align = spec->align;
+    char fill = (char)spec->fill;
+    int grouped_zero_padding = 0;
+    format_error error;
+
+    if (leading_zeros > SIZE_MAX - digit_count)
+        return FORMAT_RANGE_ERROR;
+    digit_total = leading_zeros + digit_count;
+    separators = locale_group_separator_count(locale, digit_total);
+    if (locale->thousands_sep_length != 0 &&
+        separators > SIZE_MAX / locale->thousands_sep_length)
+        return FORMAT_RANGE_ERROR;
+    grouped_length = digit_total +
+        separators * locale->thousands_sep_length;
+    if (grouped_length < digit_total)
+        return FORMAT_RANGE_ERROR;
+
+    suffix_output_length = suffix_length;
+    if (replace_decimal_point && suffix_length != 0 && suffix[0] == '.') {
+        suffix_output_length = suffix_length - 1;
+        if (locale->decimal_point_length > SIZE_MAX - suffix_output_length)
+            return FORMAT_RANGE_ERROR;
+        suffix_output_length += locale->decimal_point_length;
+    }
+    if (grouped_length > SIZE_MAX - suffix_output_length)
+        return FORMAT_RANGE_ERROR;
+    total = grouped_length + suffix_output_length;
+    if (prefix_length > SIZE_MAX - total)
+        return FORMAT_RANGE_ERROR;
+    total += prefix_length;
+
+    if (allow_zero_padding && spec->zero &&
+        spec->align == ALIGN_DEFAULT) {
+        grouped_zero_padding = 1;
+        fill = '0';
+        zero_padding = spec->width > total ? spec->width - total : 0;
+        for (;;) {
+            size_t padded_digits, padded_separators, current;
+            if (digit_total > SIZE_MAX - zero_padding)
+                return FORMAT_RANGE_ERROR;
+            padded_digits = digit_total + zero_padding;
+            padded_separators =
+                locale_group_separator_count(locale, padded_digits);
+            if (locale->thousands_sep_length != 0 &&
+                padded_separators > SIZE_MAX / locale->thousands_sep_length)
+                return FORMAT_RANGE_ERROR;
+            current = padded_digits +
+                padded_separators * locale->thousands_sep_length;
+            if (current < padded_digits ||
+                suffix_output_length > SIZE_MAX - current)
+                return FORMAT_RANGE_ERROR;
+            current += suffix_output_length;
+            if (prefix_length > SIZE_MAX - current)
+                return FORMAT_RANGE_ERROR;
+            current += prefix_length;
+            if (current >= spec->width)
+                break;
+            if (spec->width - current > SIZE_MAX - zero_padding)
+                return FORMAT_RANGE_ERROR;
+            zero_padding += spec->width - current;
+        }
+        if (leading_zeros > SIZE_MAX - zero_padding)
+            return FORMAT_RANGE_ERROR;
+        leading_zeros += zero_padding;
+        padding = 0;
+    } else {
+        padding = spec->width > total ? spec->width - total : 0;
+    }
+
+    if (align == ALIGN_DEFAULT)
+        align = ALIGN_RIGHT;
+    if (align == ALIGN_LEFT)
+        right = padding;
+    else if (align == ALIGN_CENTER) {
+        left = padding / 2;
+        right = padding - left;
+    } else if (align != ALIGN_INTERNAL) {
+        left = padding;
+    }
+
+    error = write_repeated(stream, fill, left);
+    if (error != FORMAT_OK)
+        return error;
+    error = write_all(stream, prefix, prefix_length);
+    if (error != FORMAT_OK)
+        return error;
+    if (align == ALIGN_INTERNAL && !grouped_zero_padding) {
+        error = write_repeated(stream, fill, padding);
+        if (error != FORMAT_OK)
+            return error;
+    }
+    error = write_locale_grouped_digits(stream, locale, leading_zeros,
+                                        digits, digit_count);
+    if (error != FORMAT_OK)
+        return error;
+    if (replace_decimal_point && suffix_length != 0 && suffix[0] == '.') {
+        error = write_all(stream, locale->decimal_point,
+                          locale->decimal_point_length);
+        if (error != FORMAT_OK)
+            return error;
+        suffix++;
+        suffix_length--;
+    }
+    error = write_all(stream, suffix, suffix_length);
+    if (error != FORMAT_OK)
+        return error;
+    return write_repeated(stream, fill, right);
+}
+
 static format_error format_string(format_stream *stream, sized_string value,
                                   const parsed_spec *spec)
 {
@@ -427,7 +635,8 @@ static format_error format_character(format_stream *stream,
 
 static format_error format_integer(format_stream *stream,
                                    const format_argument *argument,
-                                   const parsed_spec *spec)
+                                   const parsed_spec *spec,
+                                   const format_locale_context *locale)
 {
     char reversed[sizeof(uintmax_t) * CHAR_BIT + 1];
     char body[sizeof(uintmax_t) * CHAR_BIT + 1];
@@ -438,6 +647,8 @@ static format_error format_integer(format_stream *stream,
     char type = spec->type;
     int negative = 0, uppercase = 0;
     int is_signed = argument->type == FORMAT_ARGUMENT_SIGNED_INTEGER;
+
+    int locale_mode = type == 'n';
 
     if (type == '\0') type = 'd';
     if (type == 'c') {
@@ -463,11 +674,13 @@ static format_error format_integer(format_stream *stream,
     switch (type) {
     case 'b': base = 2; break;
     case 'o': base = 8; break;
-    case 'd': base = 10; break;
+    case 'd': case 'n': base = 10; break;
     case 'x': base = 16; break;
     case 'X': base = 16; uppercase = 1; break;
     default: return FORMAT_TYPE_MISMATCH;
     }
+    if (locale_mode && spec->grouping != '\0')
+        return FORMAT_TYPE_MISMATCH;
     if (spec->grouping == ',' && base != 10)
         return FORMAT_TYPE_MISMATCH;
 
@@ -504,6 +717,11 @@ static format_error format_integer(format_stream *stream,
                               : base == 8 ? 'o'
                               : (uppercase ? 'X' : 'x');
     }
+    if (locale_mode)
+        return emit_locale_numeric(stream, prefix, prefix_length,
+                                    precision_zeros, body, digits,
+                                    "", 0, 0, locale, spec,
+                                    !spec->has_precision);
     return emit_integer_field(stream, prefix, prefix_length,
                               precision_zeros, body, digits, spec, base);
 }
@@ -667,7 +885,8 @@ static int float_mantissa_is_zero(const char *text, size_t length)
 
 static format_error format_float(format_stream *stream,
                                  const format_argument *argument,
-                                 const parsed_spec *spec)
+                                 const parsed_spec *spec,
+                                 const format_locale_context *locale)
 {
     char buffer[FORMAT_FLOAT_BUFFER_SIZE];
     char format_text[8];
@@ -675,7 +894,8 @@ static format_error format_float(format_stream *stream,
     const char *body = buffer;
     size_t format_length = 0, body_length;
     size_t precision;
-    char conversion = spec->type == '\0' ? 'g' : spec->type;
+    int locale_mode = spec->type == 'n';
+    char conversion = (spec->type == '\0' || locale_mode) ? 'g' : spec->type;
     int result;
     long double value = argument->value.floating;
 
@@ -737,6 +957,22 @@ static format_error format_float(format_stream *stream,
         ++body_length;
     }
 
+    if (locale_mode) {
+        size_t integral_length = 0;
+        if (spec->grouping != '\0')
+            return FORMAT_TYPE_MISMATCH;
+        while (integral_length < body_length &&
+               body[integral_length] >= '0' &&
+               body[integral_length] <= '9')
+            ++integral_length;
+        if (integral_length != 0)
+            return emit_locale_numeric(
+                stream, body == buffer ? "" : prefix,
+                body == buffer ? 0 : 1, 0, body, integral_length,
+                body + integral_length, body_length - integral_length, 1,
+                locale, spec, 1);
+    }
+
     if (spec->grouping != '\0') {
         size_t integral_length = 0;
         while (integral_length < body_length &&
@@ -755,14 +991,17 @@ static format_error format_float(format_stream *stream,
                       body == buffer ? 0 : 1, body, body_length, spec, 1);
 }
 
-format_error en_em_format_one_argument(format_stream *stream, sized_string format_spec,
-                    const format_argument *argument)
+format_error en_em_format_one_argument_with_locale(
+    format_stream *stream, sized_string format_spec,
+    const format_argument *argument, const format_locale_context *locale)
 {
     parsed_spec spec;
     format_error error;
 
     if (stream == NULL || stream->write == NULL || argument == NULL)
         return FORMAT_IO_ERROR;
+    if (locale == NULL)
+        return FORMAT_LOCALE_ERROR;
     error = parse_spec(format_spec, &spec);
     if (error != FORMAT_OK)
         return error;
@@ -783,16 +1022,34 @@ format_error en_em_format_one_argument(format_stream *stream, sized_string forma
         return format_character(stream, argument->value.character, &spec);
     case FORMAT_ARGUMENT_SIGNED_INTEGER:
     case FORMAT_ARGUMENT_UNSIGNED_INTEGER:
-        return format_integer(stream, argument, &spec);
+        return format_integer(stream, argument, &spec, locale);
     case FORMAT_ARGUMENT_FLOAT:
         if (spec.type != '\0' && spec.type != 'e' && spec.type != 'E' &&
             spec.type != 'f' && spec.type != 'F' && spec.type != 'g' &&
-            spec.type != 'G' && spec.type != '%')
+            spec.type != 'G' && spec.type != '%' && spec.type != 'n')
             return FORMAT_TYPE_MISMATCH;
-        return format_float(stream, argument, &spec);
+        return format_float(stream, argument, &spec, locale);
     case FORMAT_ARGUMENT_POINTER:
         return format_pointer(stream, argument, &spec);
     default:
         return FORMAT_TYPE_MISMATCH;
     }
+}
+
+format_error en_em_format_one_argument(format_stream *stream,
+                                       sized_string format_spec,
+                                       const format_argument *argument)
+{
+    format_locale_context locale;
+    format_error error;
+
+    if (stream == NULL || stream->write == NULL || argument == NULL)
+        return FORMAT_IO_ERROR;
+    error = format_locale_context_init(&locale);
+    if (error != FORMAT_OK)
+        return error;
+    error = en_em_format_one_argument_with_locale(stream, format_spec,
+                                                  argument, &locale);
+    format_locale_context_destroy(&locale);
+    return error;
 }
