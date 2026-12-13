@@ -224,7 +224,7 @@ int main(void)
     arg.value.floating = -0.0001L;
     expect(".2f", &arg, "-0.00", 5);
     expect("z.2f", &arg, "0.00", 4);
-    expect("z010,.2f", &arg, "0000000.00", 10);
+    expect("z010,.2f", &arg, "000,000.00", 10);
     expect("z+.2f", &arg, "+0.00", 5);
     expect("z .2f", &arg, " 0.00", 5);
     expect("z.2e", &arg, "-1.00e-04", 9);
