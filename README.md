@@ -106,7 +106,8 @@ The current implementation includes:
   conversions, including `z` normalization of negative values rounded to zero,
   with locale-independent grouping of integral digits.
 - Locale-independent digit grouping for decimal integers (comma or
-  underscore) and non-decimal integers (underscore).
+  underscore) and non-decimal integers (underscore), plus locale-aware decimal
+  formatting through the `n` presentation.
 - Hexadecimal pointer formatting.
 - Automatic and positional replacement fields, escaped braces, and the four
   public output macros.
