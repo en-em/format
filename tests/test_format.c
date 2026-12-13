@@ -343,6 +343,11 @@ int main(void)
         assert(memcmp(sink.bytes, "   12::345", 10) == 0);
 
         memset(&sink, 0, sizeof sink);
+        assert(run_format_locale("010n", &arg, &sink, &locale) == FORMAT_OK);
+        assert(sink.length == 14);
+        assert(memcmp(sink.bytes, "0::00::12::345", 14) == 0);
+
+        memset(&sink, 0, sizeof sink);
         arg.type = FORMAT_ARGUMENT_FLOAT;
         arg.value.floating = 12345.5L;
         assert(run_format_locale("n", &arg, &sink, &locale) == FORMAT_OK);
