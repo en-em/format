@@ -146,6 +146,8 @@ int main(void)
     expect("_.8d", &arg, "00_001_234", 10);
     arg.value.signed_integer = 1234567;
     expect("*<12,d", &arg, "1,234,567***", 12);
+    arg.value.signed_integer = -INTMAX_C(1234567890123456789);
+    expect(",d", &arg, "-1,234,567,890,123,456,789", 26);
     arg.value.signed_integer = 42;
 
     TEST_PROGRESS("unsigned integer formatting");
@@ -174,6 +176,11 @@ int main(void)
     arg.value.unsigned_integer = 0x499602d2;
     expect("_x", &arg, "4996_02d2", 9);
     expect("#_X", &arg, "0X4996_02D2", 11);
+    arg.value.unsigned_integer = 0x12345;
+    expect("_o", &arg, "22_1505", 7);
+    expect("#_o", &arg, "0o22_1505", 9);
+    arg.value.unsigned_integer = UINTMAX_C(1234567890123456789);
+    expect(",d", &arg, "1,234,567,890,123,456,789", 25);
     assert(run_format(",x", &arg, &(test_sink){{0},0,0,0}) ==
            FORMAT_TYPE_MISMATCH);
     arg.value.unsigned_integer = 255;
