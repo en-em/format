@@ -53,10 +53,16 @@ The current formatter supports:
 - Stream callbacks that make partial progress; the formatter retries the
   remaining suffix.
 
-The current implementation does not yet support digit grouping or the z flag. Floating-point conversion is independent of the
-process and calling-thread numeric locales: it uses the C numeric locale only
-while converting the number, then restores the caller's locale before writing
-to the stream. Unsupported or malformed syntax returns FORMAT_INVALID_SPEC.
+The z flag is reserved for future floating-point negative-zero normalization.
+Digit grouping is implemented for decimal integers and floating-point values:
+comma and underscore group the integral digits in threes. Underscore grouping
+also works for binary, octal, and hexadecimal integers, grouping digits in
+fours. Comma grouping is not supported for non-decimal integer presentations.
+Grouping is independent of the process and calling-thread numeric locales.
+Floating-point conversion is independent of those locales as well: it uses
+the C numeric locale only while converting the number, then restores the
+caller's locale before writing to the stream. Unsupported or malformed syntax
+returns FORMAT_INVALID_SPEC.
 
 ## Presentation options
 
@@ -108,7 +114,15 @@ display-column width.
 
 ### Grouping and precision
 
-Grouping (comma and underscore) is planned but not implemented.
+The grouping option follows the field width and precedes precision. For
+decimal integer presentations, `,` inserts commas and `_` inserts
+underscores every three digits. For binary, octal, and hexadecimal integer
+presentations, only `_` is supported, inserting an underscore every four
+digits. For floating-point presentations, both separators group the integral
+digits in groups of three; fractional and exponent digits are not grouped.
+Grouping is locale-independent. It applies to precision-added leading zeroes
+and to zero-padding digits, and grouping separators count toward field width.
+Grouping is not supported for character, string, or pointer presentations.
 
 String precision is the maximum number of bytes emitted. Integer precision is
 the minimum number of digits, excluding any sign or base prefix. Leading zeroes
