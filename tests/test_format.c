@@ -288,10 +288,13 @@ int main(void)
 
         arg.type = FORMAT_ARGUMENT_FLOAT;
         assert(run_format("", &arg, &sink) == FORMAT_OK);
-        arg.type = FORMAT_ARGUMENT_STRING;
-        arg.value.string.begin = "text";
-        arg.value.string.end = "text" + 4;
-        assert(run_format(",s", &arg, &sink) == FORMAT_TYPE_MISMATCH);
+        {
+            static const char text[] = "text";
+            arg.type = FORMAT_ARGUMENT_STRING;
+            arg.value.string.begin = text;
+            arg.value.string.end = text + sizeof text - 1;
+            assert(run_format(",s", &arg, &sink) == FORMAT_TYPE_MISMATCH);
+        }
         arg.type = FORMAT_ARGUMENT_POINTER;
         arg.value.pointer = NULL;
         assert(run_format("+p", &arg, &sink) == FORMAT_TYPE_MISMATCH);
