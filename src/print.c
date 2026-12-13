@@ -31,6 +31,7 @@ format_error format_counted(format_stream *stream, sized_string spec,
     format_error e;
     format_locale_context locale;
     if (!written || !stream || !stream->write) return FORMAT_IO_ERROR;
+    *written = 0;
     c.destination = stream; c.count = 0; c.range_error = 0;
     wrapper.data = &c; wrapper.write = counting_write;
     e = format_locale_context_init(&locale);
@@ -68,6 +69,7 @@ format_error fmt_print_interpolate(format_stream *stream, const char *text,
     if (!written || !stream || !stream->write || !text ||
         (argc && !argv)) return FORMAT_INVALID_SPEC;
     if (argc > 64) return FORMAT_RANGE_ERROR;
+    *written = 0;
     e = format_locale_context_init(&locale);
     if (e != FORMAT_OK) return e;
     c.destination = stream; c.count = 0; c.range_error = 0;
