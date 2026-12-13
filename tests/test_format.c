@@ -125,6 +125,14 @@ int main(void)
     expect(".0d", &arg, "", 0);
     expect("#.0o", &arg, "0o", 2);
     arg.value.signed_integer = 42;
+    arg.value.signed_integer = 1234567;
+    expect(",d", &arg, "1,234,567", 9);
+    expect("_d", &arg, "1_234_567", 9);
+    arg.value.signed_integer = 1234;
+    expect("010,d", &arg, "00,001,234", 10);
+    expect("_.8d", &arg, "00,001,234", 10);
+    expect("*<12,d", &arg, "1,234,567***", 12);
+    arg.value.signed_integer = 42;
 
     TEST_PROGRESS("unsigned integer formatting");
     arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
@@ -144,6 +152,15 @@ int main(void)
     arg.value.unsigned_integer = 0;
     expect(".0d", &arg, "", 0);
     expect("#.0x", &arg, "0x", 2);
+    arg.value.unsigned_integer = 0x1234;
+    expect("_x", &arg, "1_234", 5);
+    expect("#_x", &arg, "0x1_234", 7);
+    expect("_b", &arg, "1_0010_0011_0100", 16);
+    arg.value.unsigned_integer = 0x499602d2;
+    expect("_x", &arg, "4996_02d2", 9);
+    expect("#_X", &arg, "0X4996_02D2", 11);
+    assert(run_format(",x", &arg, &(test_sink){{0},0,0,0}) ==
+           FORMAT_TYPE_MISMATCH);
     arg.value.unsigned_integer = 255;
 
 
@@ -172,6 +189,18 @@ int main(void)
     expect("F", &arg, "INF", 3);
     arg.value.floating = (long double)NAN;
     expect("g", &arg, "nan", 3);
+    arg.value.floating = 1234567.25L;
+    expect(",.2f", &arg, "1,234,567.25", 12);
+    expect("_.2f", &arg, "1_234_567.25", 12);
+    expect("_g", &arg, "1_234_567", 9);
+    arg.value.floating = 1234.5L;
+    expect("012,.2f", &arg, "0,001,234.50", 12);
+    expect("*^14,.2f", &arg, "***1,234.50***", 14);
+    expect(",.2e", &arg, "1.23e+03", 8);
+    arg.value.floating = 12345.0L;
+    expect("_.0%", &arg, "1_234_500%", 10);
+    arg.value.floating = (long double)INFINITY;
+    expect(",g", &arg, "inf", 3);
     arg.value.floating = 1.25L;
 
 #if !defined(_WIN32)
@@ -244,11 +273,11 @@ int main(void)
     /* Invalid specs, mismatched types, and I/O errors are reported. */
     {
         test_sink sink = {{0}, 0, 0, 0};
-        assert(run_format(",", &arg, &sink) == FORMAT_INVALID_SPEC);
         assert(run_format(".s", &arg, &sink) == FORMAT_INVALID_SPEC);
         arg.type = FORMAT_ARGUMENT_SIGNED_INTEGER;
         arg.value.signed_integer = 1;
         assert(run_format("f", &arg, &sink) == FORMAT_TYPE_MISMATCH);
+        assert(run_format(",c", &arg, &sink) == FORMAT_TYPE_MISMATCH);
         arg.type = FORMAT_ARGUMENT_FLOAT;
         arg.value.floating = 1.0L;
         assert(run_format(".8192f", &arg, &sink) == FORMAT_RANGE_ERROR);
@@ -258,6 +287,10 @@ int main(void)
 
         arg.type = FORMAT_ARGUMENT_FLOAT;
         assert(run_format("", &arg, &sink) == FORMAT_OK);
+        arg.type = FORMAT_ARGUMENT_STRING;
+        arg.value.string.begin = "text";
+        arg.value.string.end = "text" + 4;
+        assert(run_format(",s", &arg, &sink) == FORMAT_TYPE_MISMATCH);
         arg.type = FORMAT_ARGUMENT_POINTER;
         arg.value.pointer = NULL;
         assert(run_format("+p", &arg, &sink) == FORMAT_TYPE_MISMATCH);
