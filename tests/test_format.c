@@ -143,7 +143,7 @@ int main(void)
     expect("_d", &arg, "1_234_567", 9);
     arg.value.signed_integer = 1234;
     expect("010,d", &arg, "00,001,234", 10);
-    expect("_.8d", &arg, "00,001,234", 10);
+    expect("_.8d", &arg, "00_001_234", 10);
     arg.value.signed_integer = 1234567;
     expect("*<12,d", &arg, "1,234,567***", 12);
     arg.value.signed_integer = 42;
