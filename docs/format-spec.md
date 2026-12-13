@@ -88,7 +88,7 @@ use the sign of the converted value, including negative zero.
 
 ### Other flags
 
-- # requests a base prefix for binary, octal, and hexadecimal integer output.
+- \# requests a base prefix for binary, octal, and hexadecimal integer output.
   For floating-point output it forces a decimal point and, with g/G, retains
   trailing zeroes.
 - 0 requests zero padding for numeric output when no explicit alignment is
