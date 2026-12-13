@@ -7,6 +7,7 @@
 
 typedef struct format_locale_context {
     char *grouping;
+    size_t grouping_length;
     char *thousands_sep;
     size_t thousands_sep_length;
     char *decimal_point;
