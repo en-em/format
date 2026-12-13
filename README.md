@@ -103,14 +103,16 @@ The current implementation includes:
 - Signed and unsigned integers in binary, character, decimal, octal, and
   hexadecimal forms, including sign, alternate form, and precision.
 - Floating-point values using `e`, `E`, `f`, `F`, `g`, `G`, and percent
-  conversions. Conversion is independent of the active numeric locale.
+  conversions, with locale-independent grouping of integral digits.
+- Locale-independent digit grouping for decimal integers (comma or
+  underscore) and non-decimal integers (underscore).
 - Hexadecimal pointer formatting.
 - Automatic and positional replacement fields, escaped braces, and the four
   public output macros.
 
-Digit grouping, locale-aware numeric separators, and UTF-8/code-point-aware
-width and precision are not implemented yet. The specification document
-distinguishes implemented behavior from reserved or planned extensions.
+Locale-aware numeric separators and UTF-8/code-point-aware width and
+precision are not implemented yet. The specification document distinguishes
+implemented behavior from reserved or planned extensions.
 
 ## CI
 
