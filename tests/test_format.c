@@ -213,6 +213,8 @@ int main(void)
     expect("zg", &arg, "0", 1);
     expect("zG", &arg, "0", 1);
     expect("z%", &arg, "0.000000%", 9);
+    expect("z.2e", &arg, "0.00e+00", 8);
+    expect("z.2g", &arg, "0", 1);
     expect("z+f", &arg, "+0.000000", 9);
     expect("z f", &arg, " 0.000000", 9);
     expect("z#.0f", &arg, "0.", 2);
@@ -223,8 +225,8 @@ int main(void)
     expect("z.2f", &arg, "0.00", 4);
     expect("z+.2f", &arg, "+0.00", 5);
     expect("z .2f", &arg, " 0.00", 5);
-    expect("z.2e", &arg, "0.00e-04", 8);
-    expect("z.2g", &arg, "0.0001", 6);
+    expect("z.2e", &arg, "-1.00e-04", 9);
+    expect("z.2g", &arg, "-0.0001", 7);
     arg.value.floating = -0.00001L;
     expect("z.2%", &arg, "0.00%", 5);
     arg.value.floating = -1.234L;
