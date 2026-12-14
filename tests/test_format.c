@@ -132,7 +132,9 @@ static format_error next_two_byte_character(
         (unsigned char)bytes[1] < 0x40 ||
         (unsigned char)bytes[1] == 0x7f)
         return FORMAT_ENCODING_ERROR;
-    memset(state, 0xa5, sizeof *state);
+    if (((const unsigned char *)state)[0] != tracking->calls)
+        return FORMAT_ENCODING_ERROR;
+    ++((unsigned char *)state)[0];
     *consumed = 2;
     return FORMAT_OK;
 }
@@ -143,13 +145,92 @@ static format_error finish_two_byte_encoding(
     static const char reset[] = "\x0f";
     custom_boundary_context *tracking = (custom_boundary_context *)context;
     if (state != tracking->state_address ||
-        ((const unsigned char *)state)[0] != 0xa5)
+        ((const unsigned char *)state)[0] != tracking->calls)
         return FORMAT_ENCODING_ERROR;
     ++tracking->reset_calls;
     memset(state, 0, sizeof *state);
     reset_sequence->begin = reset;
     reset_sequence->end = reset + sizeof reset - 1;
     return FORMAT_OK;
+}
+
+/* A deliberately small boundary provider: it recognizes one emoji ZWJ
+ * sequence and one combining sequence, and treats other ASCII bytes as
+ * individual characters. It tests the formatter contract, not Unicode data.
+ */
+static format_error next_grapheme_test_character(
+    const char *bytes, size_t remaining, size_t *consumed,
+    mbstate_t *state, void *context)
+{
+    static const char emoji[] =
+        "\\xf0\\x9f\\x91\\xa9" /* woman */
+        "\\xe2\\x80\\x8d"       /* zero-width joiner */
+        "\\xf0\\x9f\\x92\\xbb";/* laptop */
+    static const char combining[] = "e\\xcc\\x81";
+    (void)state;
+    (void)context;
+
+    if (remaining >= sizeof emoji - 1 &&
+        memcmp(bytes, emoji, sizeof emoji - 1) == 0) {
+        *consumed = sizeof emoji - 1;
+    } else if (remaining >= sizeof combining - 1 &&
+               memcmp(bytes, combining, sizeof combining - 1) == 0) {
+        *consumed = sizeof combining - 1;
+    } else if ((unsigned char)bytes[0] < 0x80) {
+        *consumed = 1;
+    } else {
+        return FORMAT_ENCODING_ERROR;
+    }
+    return FORMAT_OK;
+}
+
+static format_error invalid_boundary_character(
+    const char *bytes, size_t remaining, size_t *consumed,
+    mbstate_t *state, void *context)
+{
+    size_t mode = *(const size_t *)context;
+    (void)bytes;
+    (void)state;
+    if (mode == 0)
+        *consumed = 0;
+    else if (mode == 1)
+        *consumed = remaining + 1;
+    else
+        return FORMAT_RANGE_ERROR;
+    return FORMAT_OK;
+}
+
+static format_error failing_character_finalizer(
+    mbstate_t *state, sized_string *reset_sequence, void *context)
+{
+    (void)state;
+    (void)reset_sequence;
+    (void)context;
+    return FORMAT_RANGE_ERROR;
+}
+
+static format_error invalid_range_finalizer(
+    mbstate_t *state, sized_string *reset_sequence, void *context)
+{
+    static const char reset[] = "x";
+    (void)state;
+    (void)context;
+    reset_sequence->begin = reset + 1;
+    reset_sequence->end = reset;
+    return FORMAT_OK;
+}
+
+typedef struct call_failure_sink {
+    size_t calls;
+    size_t fail_on_call;
+} call_failure_sink;
+
+static size_t call_failure_write(void *data, const char *bytes, size_t length)
+{
+    call_failure_sink *sink = (call_failure_sink *)data;
+    (void)bytes;
+    ++sink->calls;
+    return sink->calls == sink->fail_on_call ? SIZE_MAX : length;
 }
 
 static format_error run_format_locale(
@@ -252,6 +333,152 @@ int main(void)
             assert(memcmp(sink.bytes, "\x81\x40\x0f  ", 5) == 0);
             assert(tracking.calls == 1);
             assert(tracking.reset_calls == 1);
+        }
+
+        {
+            static const char emoji_text[] =
+                "\\xf0\\x9f\\x91\\xa9"
+                "\\xe2\\x80\\x8d"
+                "\\xf0\\x9f\\x92\\xbb";
+            static const char joined_text[] =
+                "A\\xf0\\x9f\\x91\\xa9"
+                "\\xe2\\x80\\x8d"
+                "\\xf0\\x9f\\x92\\xbbB";
+            static const char combining_text[] = "e\\xcc\\x81x";
+            static const char embedded_nul[] = { 'A', '\\0', 'B' };
+            format_options graphemes = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = next_grapheme_test_character
+            };
+
+            arg.value.string.begin = emoji_text;
+            arg.value.string.end = emoji_text + sizeof emoji_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".1s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == sizeof emoji_text - 1);
+            assert(memcmp(sink.bytes, emoji_text, sink.length) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">2s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == sizeof emoji_text);
+            assert(sink.bytes[0] == ' ');
+            assert(memcmp(sink.bytes + 1, emoji_text,
+                          sizeof emoji_text - 1) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".0s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 0);
+
+            arg.value.string.begin = joined_text;
+            arg.value.string.end = joined_text + sizeof joined_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".2s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 1 + sizeof emoji_text - 1);
+            assert(memcmp(sink.bytes, joined_text, sink.length) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">5s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 2 + sizeof joined_text - 1);
+            assert(memcmp(sink.bytes, "  ", 2) == 0);
+            assert(memcmp(sink.bytes + 2, joined_text,
+                          sizeof joined_text - 1) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options("*^5s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 2 + sizeof joined_text - 1);
+            assert(sink.bytes[0] == '*' && sink.bytes[sink.length - 1] == '*');
+            assert(memcmp(sink.bytes + 1, joined_text,
+                          sizeof joined_text - 1) == 0);
+
+            arg.value.string.begin = combining_text;
+            arg.value.string.end = combining_text + sizeof combining_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".1s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 3);
+            assert(memcmp(sink.bytes, combining_text, 3) == 0);
+
+            arg.value.string.begin = embedded_nul;
+            arg.value.string.end = embedded_nul + sizeof embedded_nul;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".2s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 2 && sink.bytes[0] == 'A' &&
+                   sink.bytes[1] == '\\0');
+        }
+
+        {
+            static const char one_character[] = "x";
+            size_t mode;
+            format_options bad = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = invalid_boundary_character,
+                .context = &mode
+            };
+            arg.value.string.begin = one_character;
+            arg.value.string.end = one_character + 1;
+            memset(&sink, 0, sizeof sink);
+            mode = 0;
+            assert(run_format_options(".1s", &arg, &sink, &bad) ==
+                   FORMAT_ENCODING_ERROR);
+            mode = 1;
+            assert(run_format_options(".1s", &arg, &sink, &bad) ==
+                   FORMAT_ENCODING_ERROR);
+            mode = 2;
+            assert(run_format_options(".1s", &arg, &sink, &bad) ==
+                   FORMAT_RANGE_ERROR);
+        }
+
+        {
+            static const char one_character[] = "x";
+            format_options failing_finalizer = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = next_grapheme_test_character,
+                .finish_character = failing_character_finalizer
+            };
+            format_options invalid_range = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = next_grapheme_test_character,
+                .finish_character = invalid_range_finalizer
+            };
+            arg.value.string.begin = one_character;
+            arg.value.string.end = one_character + 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".1s", &arg, &sink,
+                                      &failing_finalizer) == FORMAT_RANGE_ERROR);
+            assert(run_format_options(".1s", &arg, &sink,
+                                      &invalid_range) == FORMAT_ENCODING_ERROR);
+        }
+
+        {
+            static const char one_character[] = "x";
+            custom_boundary_context tracking = { NULL, 0, 0 };
+            format_options stateful = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = next_two_byte_character,
+                .finish_character = finish_two_byte_encoding,
+                .context = &tracking
+            };
+            call_failure_sink failed_sink = { 0, 2 };
+            format_stream failed_stream = { &failed_sink, call_failure_write };
+            format_locale_context locale_context;
+            sized_string spec = { "<3.1s", "<3.1s" + 5 };
+
+            arg.value.string.begin = one_character;
+            arg.value.string.end = one_character + 1;
+            assert(format_locale_context_init(&locale_context) == FORMAT_OK);
+            assert(en_em_format_one_argument_with_options(
+                       &failed_stream, spec, &arg, &locale_context,
+                       &stateful) == FORMAT_IO_ERROR);
+            format_locale_context_destroy(&locale_context);
+            assert(failed_sink.calls == 2);
+            assert(tracking.calls == 0);
         }
 
         {
