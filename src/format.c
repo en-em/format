@@ -332,7 +332,7 @@ static format_error emit_integer_field(format_stream *stream,
         fill = '0';
         zero_grouped_padding = group_size != 0;
         if (zero_grouped_padding) {
-            padding = spec->width > total_units ? spec->width - total_units : 0;
+            padding = spec->width > total ? spec->width - total : 0;
             for (;;) {
                 size_t padded_digits, padded_separators, current;
                 if (digit_total > SIZE_MAX - padding)
@@ -600,7 +600,7 @@ static format_error emit_locale_numeric(
         leading_zeros += zero_padding;
         padding = 0;
     } else {
-        padding = spec->width > total ? spec->width - total : 0;
+        padding = spec->width > total_units ? spec->width - total_units : 0;
     }
 
     if (align == ALIGN_DEFAULT)
