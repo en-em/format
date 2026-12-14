@@ -83,9 +83,20 @@ typedef format_error (*format_next_character_fn)(
     void *context
 );
 
+/* Finish a string's character sequence and return any bytes needed to
+ * restore the encoding to its initial shift state. The returned byte range
+ * must remain valid until the callback returns to the formatter.
+ */
+typedef format_error (*format_finish_character_fn)(
+    mbstate_t *state,
+    sized_string *reset_sequence,
+    void *context
+);
+
 typedef struct format_options {
     format_encoding encoding;
     format_next_character_fn next_character; /* required for CUSTOM */
+    format_finish_character_fn finish_character; /* required for stateful CUSTOM */
     void *context;
 } format_options;
 
