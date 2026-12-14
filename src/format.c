@@ -21,7 +21,7 @@ typedef enum alignment {
 } alignment;
 
 typedef struct parsed_spec {
-    unsigned char fill;
+    sized_string fill;
     alignment align;
     char sign;
     int z;
@@ -89,7 +89,62 @@ static format_error parse_number(sized_string spec, size_t *position,
     return FORMAT_OK;
 }
 
-static format_error parse_spec(sized_string spec, parsed_spec *out)
+static format_error utf8_next_character(
+    const char *bytes, size_t remaining, size_t *consumed);
+
+static int is_alignment_character(char ch)
+{
+    return ch == '<' || ch == '>' || ch == '^' || ch == '=';
+}
+
+static int has_alignment_after(const char *bytes, size_t length)
+{
+    size_t i;
+    for (i = 1; i < length; ++i) {
+        if (is_alignment_character(bytes[i]))
+            return 1;
+    }
+    return 0;
+}
+
+static format_error parse_fill_length(const format_options *options,
+                                      const char *bytes, size_t remaining,
+                                      size_t *consumed)
+{
+    mbstate_t state;
+    size_t length;
+    memset(&state, 0, sizeof state);
+    switch (options->encoding) {
+    case FORMAT_ENCODING_BYTES:
+        *consumed = 1;
+        return FORMAT_OK;
+    case FORMAT_ENCODING_UTF8:
+        return utf8_next_character(bytes, remaining, consumed);
+    case FORMAT_ENCODING_LOCALE:
+        length = mbrlen(bytes, remaining, &state);
+        if (length == (size_t)-1 || length == (size_t)-2)
+            return FORMAT_ENCODING_ERROR;
+        *consumed = length == 0 ? 1 : length;
+        return FORMAT_OK;
+    case FORMAT_ENCODING_CUSTOM:
+        length = 0;
+        {
+            format_error error = options->next_character(
+                bytes, remaining, &length, &state, options->context);
+            if (error != FORMAT_OK)
+                return error;
+        }
+        if (length == 0 || length > remaining)
+            return FORMAT_ENCODING_ERROR;
+        *consumed = length;
+        return FORMAT_OK;
+    default:
+        return FORMAT_INVALID_SPEC;
+    }
+}
+
+static format_error parse_spec(sized_string spec, parsed_spec *out,
+                               const format_options *options)
 {
     size_t length, i = 0;
     format_error error;
@@ -100,7 +155,8 @@ static format_error parse_spec(sized_string spec, parsed_spec *out)
         return FORMAT_INVALID_SPEC;
     length = (size_t)(spec.end - spec.begin);
 
-    out->fill = (unsigned char)' ';
+    out->fill.begin = " ";
+    out->fill.end = out->fill.begin + 1;
     out->align = ALIGN_DEFAULT;
     out->sign = '-';
     out->z = 0;
@@ -112,10 +168,19 @@ static format_error parse_spec(sized_string spec, parsed_spec *out)
     out->precision = 0;
     out->type = '\0';
 
-    if (i + 1 < length &&
-        (spec.begin[i + 1] == '<' || spec.begin[i + 1] == '>' ||
-         spec.begin[i + 1] == '^' || spec.begin[i + 1] == '=')) {
-        out->fill = (unsigned char)spec.begin[i++];
+    if (i < length && !is_alignment_character(spec.begin[i]) &&
+        has_alignment_after(spec.begin + i, length - i)) {
+        size_t fill_length = 0;
+        error = parse_fill_length(options, spec.begin + i, length - i,
+                                  &fill_length);
+        if (error != FORMAT_OK)
+            return error;
+        if (fill_length < length - i &&
+            is_alignment_character(spec.begin[i + fill_length])) {
+            out->fill.begin = spec.begin + i;
+            out->fill.end = out->fill.begin + fill_length;
+            i += fill_length;
+        }
     }
     if (i < length) {
         switch (spec.begin[i]) {
@@ -184,7 +249,7 @@ static format_error emit_field(format_stream *stream, const char *prefix,
     size_t total = prefix_length + body_length;
     size_t padding = spec->width > total ? spec->width - total : 0;
     alignment align = spec->align;
-    char fill = (char)spec->fill;
+    sized_string fill = spec->fill;
     format_error error;
     size_t left = 0, right = 0;
 
@@ -192,7 +257,8 @@ static format_error emit_field(format_stream *stream, const char *prefix,
         align = numeric ? ALIGN_RIGHT : ALIGN_LEFT;
     if (spec->zero && numeric && spec->align == ALIGN_DEFAULT) {
         align = ALIGN_INTERNAL;
-        fill = '0';
+        fill.begin = "0";
+        fill.end = fill.begin + 1;
     }
     if (align == ALIGN_LEFT)
         right = padding;
@@ -206,7 +272,7 @@ static format_error emit_field(format_stream *stream, const char *prefix,
     }
 
     while (left-- > 0) {
-        error = write_all(stream, &fill, 1);
+        error = write_all(stream, fill.begin, (size_t)(fill.end - fill.begin));
         if (error != FORMAT_OK) return error;
     }
     if (prefix_length != 0) {
@@ -215,34 +281,49 @@ static format_error emit_field(format_stream *stream, const char *prefix,
     }
     if (align == ALIGN_INTERNAL) {
         while (padding-- > 0) {
-            error = write_all(stream, &fill, 1);
+            error = write_all(stream, fill.begin, (size_t)(fill.end - fill.begin));
             if (error != FORMAT_OK) return error;
         }
     }
     error = write_all(stream, body, body_length);
     if (error != FORMAT_OK) return error;
     while (right-- > 0) {
-        error = write_all(stream, &fill, 1);
+        error = write_all(stream, fill.begin, (size_t)(fill.end - fill.begin));
         if (error != FORMAT_OK) return error;
     }
     return FORMAT_OK;
 }
 
-static format_error write_repeated(format_stream *stream, char byte,
-                                     size_t count)
+static format_error write_repeated(format_stream *stream, sized_string fill,
+                                   size_t count)
 {
     char buffer[32];
-    size_t chunk, i;
+    size_t fill_length, repetitions, used, i;
     format_error error;
 
-    for (i = 0; i < sizeof buffer; ++i)
-        buffer[i] = byte;
+    if (count == 0)
+        return FORMAT_OK;
+    if (fill.begin == NULL || fill.end == NULL || fill.end <= fill.begin)
+        return FORMAT_INVALID_SPEC;
+    fill_length = (size_t)(fill.end - fill.begin);
+    if (fill_length > sizeof buffer) {
+        for (i = 0; i < count; ++i) {
+            error = write_all(stream, fill.begin, fill_length);
+            if (error != FORMAT_OK)
+                return error;
+        }
+        return FORMAT_OK;
+    }
+    repetitions = sizeof buffer / fill_length;
     while (count != 0) {
-        chunk = count < sizeof buffer ? count : sizeof buffer;
-        error = write_all(stream, buffer, chunk);
+        size_t n = count < repetitions ? count : repetitions;
+        used = n * fill_length;
+        for (i = 0; i < n; ++i)
+            memcpy(buffer + i * fill_length, fill.begin, fill_length);
+        error = write_all(stream, buffer, used);
         if (error != FORMAT_OK)
             return error;
-        count -= chunk;
+        count -= n;
     }
     return FORMAT_OK;
 }
@@ -305,7 +386,7 @@ static format_error emit_integer_field(format_stream *stream,
     size_t leading_zeros = precision_zeros;
     unsigned int group_size = 0;
     alignment align = spec->align;
-    char fill = (char)spec->fill;
+    sized_string fill = spec->fill;
     format_error error;
     int zero_grouped_padding = 0;
 
@@ -329,7 +410,8 @@ static format_error emit_integer_field(format_stream *stream,
     if (spec->zero && !spec->has_precision &&
         spec->align == ALIGN_DEFAULT) {
         align = ALIGN_INTERNAL;
-        fill = '0';
+        fill.begin = "0";
+        fill.end = fill.begin + 1;
         zero_grouped_padding = group_size != 0;
         if (zero_grouped_padding) {
             padding = spec->width > total ? spec->width - total : 0;
@@ -509,7 +591,7 @@ static format_error emit_locale_numeric(
     size_t separator_units, decimal_units = 0, suffix_units;
     size_t total_units, padding, left = 0, right = 0, zero_padding = 0;
     alignment align = spec->align;
-    char fill = (char)spec->fill;
+    sized_string fill = spec->fill;
     int grouped_zero_padding = 0;
     format_error error;
 
@@ -565,7 +647,8 @@ static format_error emit_locale_numeric(
     if (allow_zero_padding && spec->zero &&
         spec->align == ALIGN_DEFAULT) {
         grouped_zero_padding = 1;
-        fill = '0';
+        fill.begin = "0";
+        fill.end = fill.begin + 1;
         zero_padding = spec->width > total_units
                            ? spec->width - total_units : 0;
         for (;;) {
@@ -910,7 +993,7 @@ static format_error format_string(format_stream *stream, sized_string value,
         left = padding;
     }
 
-    error = write_repeated(stream, (char)spec->fill, left);
+    error = write_repeated(stream, spec->fill, left);
     if (error != FORMAT_OK)
         return error;
     error = write_all(stream, value.begin, emit_length);
@@ -922,7 +1005,7 @@ static format_error format_string(format_stream *stream, sized_string value,
         if (error != FORMAT_OK)
             return error;
     }
-    return write_repeated(stream, (char)spec->fill, right);
+    return write_repeated(stream, spec->fill, right);
 }
 
 static format_error format_character(format_stream *stream,
@@ -1079,7 +1162,7 @@ static format_error emit_grouped_float(format_stream *stream,
     size_t total, padding, left = 0, right = 0;
     size_t zero_padding = 0;
     alignment align = spec->align;
-    char fill = (char)spec->fill;
+    sized_string fill = spec->fill;
     format_error error;
     int grouped_zero_padding = 0;
 
@@ -1094,7 +1177,8 @@ static format_error emit_grouped_float(format_stream *stream,
         align = ALIGN_RIGHT;
     if (spec->zero && spec->align == ALIGN_DEFAULT) {
         grouped_zero_padding = 1;
-        fill = '0';
+        fill.begin = "0";
+        fill.end = fill.begin + 1;
         zero_padding = spec->width > total ? spec->width - total : 0;
         for (;;) {
             size_t digits, extra_separators, current;
@@ -1319,7 +1403,7 @@ format_error en_em_format_one_argument_with_options(
     if (resolved_options.encoding == FORMAT_ENCODING_CUSTOM &&
         resolved_options.next_character == NULL)
         return FORMAT_INVALID_SPEC;
-    error = parse_spec(format_spec, &spec);
+    error = parse_spec(format_spec, &spec, &resolved_options);
     if (error != FORMAT_OK)
         return error;
     if (spec.type != '\0' && !is_known_type(spec.type))
