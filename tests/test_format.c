@@ -343,7 +343,7 @@ int main(void)
             static const char joined_text[] =
                 "A\xf0\x9f\x91\xa9"
                 "\xe2\x80\x8d"
-                "\xf0\x9f\x92\xbbB";
+                "\xf0\x9f\x92\xbb" "B";
             static const char combining_text[] = "e\xcc\x81x";
             static const char embedded_nul[] = { 'A', '\0', 'B' };
             format_options graphemes = {
@@ -478,17 +478,20 @@ int main(void)
 
         {
             static const char one_character[] = "\x81\x40";
-            custom_boundary_context tracking = { NULL, 0, 0 };
+            custom_boundary_context failure_tracking = { NULL, 0, 0 };
             format_options stateful = {
                 .encoding = FORMAT_ENCODING_CUSTOM,
                 .next_character = next_two_byte_character,
                 .finish_character = finish_two_byte_encoding,
-                .context = &tracking
+                .context = &failure_tracking
             };
             call_failure_sink failed_sink = { 0, 2 };
             format_stream failed_stream = { &failed_sink, call_failure_write };
             format_locale_context locale_context;
-            sized_string spec = { "<3.1s", "<3.1s" + 5 };
+            static const char spec_text[] = "<3.1s";
+            sized_string spec = {
+                spec_text, spec_text + sizeof spec_text - 1
+            };
 
             arg.value.string.begin = one_character;
             arg.value.string.end = one_character + sizeof one_character - 1;
@@ -498,7 +501,7 @@ int main(void)
                        &stateful) == FORMAT_IO_ERROR);
             format_locale_context_destroy(&locale_context);
             assert(failed_sink.calls == 2);
-            assert(tracking.calls == 1);
+            assert(failure_tracking.calls == 1);
         }
 
         {
