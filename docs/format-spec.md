@@ -111,9 +111,9 @@ normalizes a rounded zero to positive zero.
 Width is a minimum field width. For string arguments, its unit is selected by
 the per-call encoding options: bytes in byte mode, or characters as identified
 by the selected character-boundary operation in the other modes. It is not a
-maximum and does not truncate wider values. Numeric output currently retains
-its existing width calculation; its generated digits and explicit grouping
-separators are single-byte characters.
+maximum and does not truncate wider values. Numeric digits and explicit
+grouping separators are ASCII and each count as one character; locale-provided
+thousands and decimal separators are measured using the selected encoding.
 
 ### Grouping and precision
 
