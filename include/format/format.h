@@ -73,6 +73,7 @@ typedef enum format_encoding {
 
 /* Consume exactly one character without converting it to a code point.
  * state is zero-initialized for each string and persists while traversing it.
+ * An explicit fill character is segmented separately with a fresh state.
  * Return FORMAT_OK and set *bytes_consumed to a value in [1, remaining].
  */
 typedef format_error (*format_next_character_fn)(
