@@ -1178,6 +1178,9 @@ format_error en_em_format_one_argument_with_options(
     if (locale == NULL)
         return FORMAT_LOCALE_ERROR;
     format_options_resolve(options, &resolved_options);
+    if (resolved_options.encoding < FORMAT_ENCODING_BYTES ||
+        resolved_options.encoding > FORMAT_ENCODING_CUSTOM)
+        return FORMAT_INVALID_SPEC;
     if (resolved_options.encoding == FORMAT_ENCODING_CUSTOM &&
         resolved_options.next_character == NULL)
         return FORMAT_INVALID_SPEC;
