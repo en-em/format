@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-12-14
 
 Character-aware string formatting with support for UTF-8, locale-defined, and
 application-defined character boundaries. Fill characters may contain multiple
