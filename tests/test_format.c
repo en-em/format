@@ -416,6 +416,88 @@ int main(void)
             assert(memcmp(sink.bytes + 1, joined_text,
                           sizeof joined_text - 1) == 0);
 
+            {
+                static const char emoji_fill_spec[] =
+                    "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                    "\xf0\x9f\x92\xbb" ">3s";
+                static const char emoji_fill_expected[] =
+                    "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                    "\xf0\x9f\x92\xbb"
+                    "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                    "\xf0\x9f\x92\xbb" "x";
+                static const char left_fill_expected[] =
+                    "x"
+                    "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                    "\xf0\x9f\x92\xbb"
+                    "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                    "\xf0\x9f\x92\xbb";
+                static const char center_fill_spec[] =
+                    "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                    "\xf0\x9f\x92\xbb" "^4s";
+                static const char center_fill_expected[] =
+                    "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                    "\xf0\x9f\x92\xbb" "x"
+                    "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                    "\xf0\x9f\x92\xbb"
+                    "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                    "\xf0\x9f\x92\xbb";
+                static const char invalid_fill[] = "\xc3>3s";
+                static const char multiple_fill[] = "ab>3s";
+                static const char single_utf8_fill[] = "\xc3\xa9>3s";
+                static const char single_utf8_expected[] = "\xc3\xa9\xc3\xa9x";
+                static const char number_spec[] = "\xc3\xa9>4d";
+                static const char number_expected[] = "\xc3\xa9" "42";
+                static const char one_text[] = "x";
+
+                arg.value.string.begin = one_text;
+                arg.value.string.end = one_text + 1;
+                memset(&sink, 0, sizeof sink);
+                assert(run_format_options(emoji_fill_spec, &arg, &sink,
+                                          &graphemes) == FORMAT_OK);
+                assert(sink.length == sizeof emoji_fill_expected - 1);
+                assert(memcmp(sink.bytes, emoji_fill_expected,
+                              sizeof emoji_fill_expected - 1) == 0);
+
+                memset(&sink, 0, sizeof sink);
+                assert(run_format_options(
+                           "\xf0\x9f\x91\xa9" "\xe2\x80\x8d"
+                           "\xf0\x9f\x92\xbb" "<3s",
+                           &arg, &sink, &graphemes) == FORMAT_OK);
+                assert(sink.length == sizeof left_fill_expected - 1);
+                assert(memcmp(sink.bytes, left_fill_expected,
+                              sizeof left_fill_expected - 1) == 0);
+
+                memset(&sink, 0, sizeof sink);
+                assert(run_format_options(center_fill_spec, &arg, &sink,
+                                          &graphemes) == FORMAT_OK);
+                assert(sink.length == sizeof center_fill_expected - 1);
+                assert(memcmp(sink.bytes, center_fill_expected,
+                              sizeof center_fill_expected - 1) == 0);
+
+                memset(&sink, 0, sizeof sink);
+                assert(run_format_options(single_utf8_fill, &arg, &sink,
+                                          &utf8) == FORMAT_OK);
+                assert(sink.length == sizeof single_utf8_expected - 1);
+                assert(memcmp(sink.bytes, single_utf8_expected,
+                              sizeof single_utf8_expected - 1) == 0);
+
+                memset(&sink, 0, sizeof sink);
+                assert(run_format_options(invalid_fill, &arg, &sink,
+                                          &utf8) == FORMAT_ENCODING_ERROR);
+                assert(run_format_options(multiple_fill, &arg, &sink,
+                                          &utf8) == FORMAT_INVALID_SPEC);
+
+                arg.type = FORMAT_ARGUMENT_SIGNED_INTEGER;
+                arg.value.signed_integer = 42;
+                memset(&sink, 0, sizeof sink);
+                assert(run_format_options(number_spec, &arg, &sink,
+                                          &utf8) == FORMAT_OK);
+                assert(sink.length == sizeof number_expected - 1);
+                assert(memcmp(sink.bytes, number_expected,
+                              sizeof number_expected - 1) == 0);
+                arg.type = FORMAT_ARGUMENT_STRING;
+            }
+
             arg.value.string.begin = combining_text;
             arg.value.string.end = combining_text + sizeof combining_text - 1;
             memset(&sink, 0, sizeof sink);
