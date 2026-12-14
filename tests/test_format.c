@@ -367,6 +367,14 @@ int main(void)
             assert(memcmp(sink.bytes + 1, emoji_text,
                           sizeof emoji_text - 1) == 0);
 
+            /* The same emoji is three UTF-8 code points, but one custom
+             * grapheme: UTF-8 mode therefore needs no padding at width 2.
+             */
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">2s", &arg, &sink, &utf8) == FORMAT_OK);
+            assert(sink.length == sizeof emoji_text - 1);
+            assert(memcmp(sink.bytes, emoji_text, sink.length) == 0);
+
             memset(&sink, 0, sizeof sink);
             assert(run_format_options(".0s", &arg, &sink, &graphemes) ==
                    FORMAT_OK);
@@ -378,6 +386,18 @@ int main(void)
             assert(run_format_options(".2s", &arg, &sink, &graphemes) ==
                    FORMAT_OK);
             assert(sink.length == 1 + sizeof emoji_text - 1);
+            assert(memcmp(sink.bytes, joined_text, sink.length) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".3s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == sizeof joined_text - 1);
+            assert(memcmp(sink.bytes, joined_text, sink.length) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options("<2s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == sizeof joined_text - 1);
             assert(memcmp(sink.bytes, joined_text, sink.length) == 0);
 
             memset(&sink, 0, sizeof sink);
