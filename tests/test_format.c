@@ -110,12 +110,21 @@ static format_error run_format_options(
     return error;
 }
 
+typedef struct custom_boundary_context {
+    const mbstate_t *state_address;
+    size_t calls;
+} custom_boundary_context;
+
 static format_error next_two_byte_character(
     const char *bytes, size_t remaining, size_t *consumed,
     mbstate_t *state, void *context)
 {
-    (void)state;
-    (void)context;
+    custom_boundary_context *tracking = (custom_boundary_context *)context;
+    if (tracking->state_address == NULL)
+        tracking->state_address = state;
+    else if (tracking->state_address != state)
+        return FORMAT_ENCODING_ERROR;
+    ++tracking->calls;
     if (remaining < 2)
         return FORMAT_ENCODING_ERROR;
     if ((unsigned char)bytes[0] < 0x80 ||
@@ -155,10 +164,12 @@ int main(void)
         static const char invalid_utf8[] = "\xc0\xaf";
         format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
         format_options bytes = { FORMAT_ENCODING_BYTES, NULL, NULL };
+        custom_boundary_context tracking = { NULL, 0 };
         format_options custom = {
-            FORMAT_ENCODING_CUSTOM, next_two_byte_character, NULL
+            FORMAT_ENCODING_CUSTOM, next_two_byte_character, &tracking
         };
-        test_sink sink = {{0}, 0, 0, 0};
+        format_options locale = { FORMAT_ENCODING_LOCALE, NULL, NULL };
+        test_sink sink = {{0}, 0, 0, 0 };
 
         arg.type = FORMAT_ARGUMENT_STRING;
         arg.value.string.begin = utf8_text;
@@ -192,6 +203,26 @@ int main(void)
                    FORMAT_OK);
             assert(sink.length == 5);
             assert(memcmp(sink.bytes, " \x81\x40\x81\x41", 5) == 0);
+            assert(tracking.calls == 2);
+        }
+
+        {
+            static const char ascii_text[] = "abc";
+            arg.value.string.begin = ascii_text;
+            arg.value.string.end = ascii_text + sizeof ascii_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">4s", &arg, &sink, &locale) ==
+                   FORMAT_OK);
+            assert(sink.length == 4);
+            assert(memcmp(sink.bytes, " abc", 4) == 0);
+        }
+
+        {
+            format_options invalid_custom = {
+                FORMAT_ENCODING_CUSTOM, NULL, NULL
+            };
+            assert(run_format_options("", &arg, &sink, &invalid_custom) ==
+                   FORMAT_INVALID_SPEC);
         }
     }
 
