@@ -445,7 +445,7 @@ int main(void)
                 static const char multiple_fill[] = "ab>3s";
                 static const char single_utf8_fill[] = "\xc3\xa9>3s";
                 static const char single_utf8_expected[] = "\xc3\xa9\xc3\xa9x";
-                static const char number_spec[] = "\xc3\xa9>4d";
+                static const char number_spec[] = "\xc3\xa9>3d";
                 static const char number_expected[] = "\xc3\xa9" "42";
                 static const char one_text[] = "x";
 
