@@ -145,6 +145,16 @@ static format_error run_format_locale(
                                                   arg, locale);
 }
 
+static format_error run_format_locale_options(
+    const char *spec, const format_argument *arg, test_sink *sink,
+    const format_locale_context *locale, const format_options *options)
+{
+    sized_string format_spec = { spec, spec + strlen(spec) };
+    format_stream stream = { sink, sink_write };
+    return en_em_format_one_argument_with_options(
+        &stream, format_spec, arg, locale, options);
+}
+
 int main(void)
 {
     static const char raw[] = {'A', '\0', 'B'};
@@ -477,6 +487,34 @@ int main(void)
             assert(run_format_locale("n", &arg, &sink, &locale) == FORMAT_OK);
             assert(sink.length == 11);
             assert(memcmp(sink.bytes, "123456::789", 11) == 0);
+        }
+
+        {
+            char utf8_grouping[] = { 3, 0 };
+            static const char separator[] = "\xc3\xa9";
+            format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
+            locale.grouping = utf8_grouping;
+            locale.grouping_length = 2;
+            locale.thousands_sep = (char *)separator;
+            locale.thousands_sep_length = sizeof separator - 1;
+            locale.decimal_point = (char *)separator;
+            locale.decimal_point_length = sizeof separator - 1;
+
+            arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
+            arg.value.unsigned_integer = 12345;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_locale_options(">7n", &arg, &sink, &locale,
+                                             &utf8) == FORMAT_OK);
+            assert(sink.length == 8);
+            assert(memcmp(sink.bytes, " 12\xc3\xa9345", 8) == 0);
+
+            arg.type = FORMAT_ARGUMENT_FLOAT;
+            arg.value.floating = 123.5L;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_locale_options(">6n", &arg, &sink, &locale,
+                                             &utf8) == FORMAT_OK);
+            assert(sink.length == 7);
+            assert(memcmp(sink.bytes, " 123\xc3\xa95", 7) == 0);
         }
     }
 
