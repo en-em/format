@@ -84,15 +84,17 @@ The encoding modes are:
 - `FORMAT_ENCODING_BYTES`: count bytes.
 - `FORMAT_ENCODING_UTF8`: validate UTF-8 and count each encoded character once.
 - `FORMAT_ENCODING_LOCALE`: use the current C locale's multibyte conversion
-  state (`mbrlen`).
+  state (`mbrtowc`).
 - `FORMAT_ENCODING_CUSTOM`: use the supplied `next_character` callback.
 
 The callback reports only the number of bytes occupied by the next character;
 it does not need to decode a code point. Its `mbstate_t` argument is
 zero-initialized for each string and retained as the string is traversed.
 For stateful custom encodings, provide `finish_character` to return the
-shift-reset bytes after each emitted string; stateless custom encodings may
-omit it. Locale mode generates its reset sequence with `wcrtomb()`.
+shift-reset bytes after each emitted string and reset the supplied state;
+stateless custom encodings may omit it. Locale mode uses `mbrtowc()` to track
+the input and a separate `wcrtomb()` state to generate the corresponding
+reset sequence.
 Precision truncation always ends at a character boundary in non-byte modes.
 Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
 
