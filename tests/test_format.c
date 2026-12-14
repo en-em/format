@@ -140,7 +140,7 @@ static format_error next_two_byte_character(
 static format_error finish_two_byte_encoding(
     mbstate_t *state, sized_string *reset_sequence, void *context)
 {
-    static const char reset[] = "\\x0f";
+    static const char reset[] = "\x0f";
     custom_boundary_context *tracking = (custom_boundary_context *)context;
     if (state != tracking->state_address ||
         ((const unsigned char *)state)[0] != 0xa5)
