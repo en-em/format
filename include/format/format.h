@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <wchar.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -57,8 +58,36 @@ typedef enum format_error {
     FORMAT_RANGE_ERROR,
     FORMAT_LOCALE_ERROR,
     FORMAT_IO_ERROR,
-    FORMAT_MISSING_ARGUMENT
+    FORMAT_MISSING_ARGUMENT,
+    FORMAT_ENCODING_ERROR
 } format_error;
+
+/* Selects how string character boundaries are determined. */
+typedef enum format_encoding {
+    FORMAT_ENCODING_AUTO = 0, /* UTF-8 locale => UTF-8; otherwise bytes */
+    FORMAT_ENCODING_BYTES,
+    FORMAT_ENCODING_UTF8,
+    FORMAT_ENCODING_LOCALE,
+    FORMAT_ENCODING_CUSTOM
+} format_encoding;
+
+/* Consume exactly one character without converting it to a code point.
+ * state is zero-initialized for each string and persists while traversing it.
+ * Return FORMAT_OK and set *bytes_consumed to a value in [1, remaining].
+ */
+typedef format_error (*format_next_character_fn)(
+    const char *bytes,
+    size_t remaining,
+    size_t *bytes_consumed,
+    mbstate_t *state,
+    void *context
+);
+
+typedef struct format_options {
+    format_encoding encoding;
+    format_next_character_fn next_character; /* required for CUSTOM */
+    void *context;
+} format_options;
 
 #ifdef __cplusplus
 }
