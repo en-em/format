@@ -73,7 +73,7 @@ argument (before the format string, or after the destination arguments for
 `fmt_fprintf`, `fmt_snprintf`, and `fmt_streamprintf`):
 
 ```c
-format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
+format_options utf8 = { .encoding = FORMAT_ENCODING_UTF8 };
 fmt_snprintf(message, sizeof message, &utf8, "Name: {:>8s}", "Zoë");
 ```
 
@@ -90,6 +90,9 @@ The encoding modes are:
 The callback reports only the number of bytes occupied by the next character;
 it does not need to decode a code point. Its `mbstate_t` argument is
 zero-initialized for each string and retained as the string is traversed.
+For stateful custom encodings, provide `finish_character` to return the
+shift-reset bytes after each emitted string; stateless custom encodings may
+omit it. Locale mode generates its reset sequence with `wcrtomb()`.
 Precision truncation always ends at a character boundary in non-byte modes.
 Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
 
