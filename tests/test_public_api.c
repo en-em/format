@@ -98,8 +98,8 @@ int main(void)
 
     {
         static const char utf8_text[] = "\xc3\xa9";
-        format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
-        format_options bytes = { FORMAT_ENCODING_BYTES, NULL, NULL };
+        format_options utf8 = { .encoding = FORMAT_ENCODING_UTF8 };
+        format_options bytes = { .encoding = FORMAT_ENCODING_BYTES };
 
         assert(fmt_snprintf(output, sizeof output, &utf8,
                             "{:>3s}", utf8_text) == 4);
