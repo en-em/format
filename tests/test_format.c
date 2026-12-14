@@ -163,10 +163,10 @@ static format_error next_grapheme_test_character(
     mbstate_t *state, void *context)
 {
     static const char emoji[] =
-        "\\xf0\\x9f\\x91\\xa9" /* woman */
-        "\\xe2\\x80\\x8d"       /* zero-width joiner */
-        "\\xf0\\x9f\\x92\\xbb";/* laptop */
-    static const char combining[] = "e\\xcc\\x81";
+        "\xf0\x9f\x91\xa9" /* woman */
+        "\xe2\x80\x8d"       /* zero-width joiner */
+        "\xf0\x9f\x92\xbb";/* laptop */
+    static const char combining[] = "e\xcc\x81";
     (void)state;
     (void)context;
 
@@ -337,15 +337,15 @@ int main(void)
 
         {
             static const char emoji_text[] =
-                "\\xf0\\x9f\\x91\\xa9"
-                "\\xe2\\x80\\x8d"
-                "\\xf0\\x9f\\x92\\xbb";
+                "\xf0\x9f\x91\xa9"
+                "\xe2\x80\x8d"
+                "\xf0\x9f\x92\xbb";
             static const char joined_text[] =
-                "A\\xf0\\x9f\\x91\\xa9"
-                "\\xe2\\x80\\x8d"
-                "\\xf0\\x9f\\x92\\xbbB";
-            static const char combining_text[] = "e\\xcc\\x81x";
-            static const char embedded_nul[] = { 'A', '\\0', 'B' };
+                "A\xf0\x9f\x91\xa9"
+                "\xe2\x80\x8d"
+                "\xf0\x9f\x92\xbbB";
+            static const char combining_text[] = "e\xcc\x81x";
+            static const char embedded_nul[] = { 'A', '\0', 'B' };
             format_options graphemes = {
                 .encoding = FORMAT_ENCODING_CUSTOM,
                 .next_character = next_grapheme_test_character
@@ -410,7 +410,7 @@ int main(void)
             assert(run_format_options(".2s", &arg, &sink, &graphemes) ==
                    FORMAT_OK);
             assert(sink.length == 2 && sink.bytes[0] == 'A' &&
-                   sink.bytes[1] == '\\0');
+                   sink.bytes[1] == '\0');
         }
 
         {
@@ -457,7 +457,7 @@ int main(void)
         }
 
         {
-            static const char one_character[] = "\\x81\\x40";
+            static const char one_character[] = "\x81\x40";
             custom_boundary_context tracking = { NULL, 0, 0 };
             format_options stateful = {
                 .encoding = FORMAT_ENCODING_CUSTOM,
