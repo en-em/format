@@ -799,6 +799,19 @@ static format_error count_character_units(
     return FORMAT_OK;
 }
 
+static size_t format_wcrtomb(
+    char buffer[MB_LEN_MAX], wchar_t character, mbstate_t *state)
+{
+#if defined(_WIN32)
+    size_t length;
+    if (wcrtomb_s(&length, buffer, MB_LEN_MAX, character, state) != 0)
+        return (size_t)-1;
+    return length;
+#else
+    return wcrtomb(buffer, character, state);
+#endif
+}
+
 static format_error prepare_character_reset(
     const format_options *options, mbstate_t *state,
     char locale_reset[MB_LEN_MAX], sized_string *reset_sequence)
@@ -867,7 +880,7 @@ static format_error format_string(format_stream *stream, sized_string value,
                 return error;
             if (options->encoding == FORMAT_ENCODING_LOCALE) {
                 char encoded[MB_LEN_MAX];
-                if (wcrtomb(encoded, decoded, &output_state) == (size_t)-1)
+                if (format_wcrtomb(encoded, decoded, &output_state) == (size_t)-1)
                     return FORMAT_ENCODING_ERROR;
             }
             emit_length += consumed;
