@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 
 ## [0.4.0] - Unreleased
 
+Character-aware string formatting with support for UTF-8, locale-defined, and
+application-defined character boundaries. Fill characters may contain multiple
+bytes, while field width and precision count characters rather than bytes.
+
+The core library does not provide grapheme-cluster segmentation or terminal
+display-cell width calculation; applications may supply custom boundary
+callbacks, and optional integrations with external libraries are deferred for
+separate discussion.
+
 ### Added
 
 - Character-aware string width and precision with byte, UTF-8, locale, and
