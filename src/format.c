@@ -820,7 +820,7 @@ static format_error prepare_character_reset(
     reset_sequence->end = NULL;
 
     if (options->encoding == FORMAT_ENCODING_LOCALE) {
-        size_t length = wcrtomb(locale_reset, L'\0', state);
+        size_t length = format_wcrtomb(locale_reset, L'\0', state);
         if (length == (size_t)-1)
             return FORMAT_ENCODING_ERROR;
         /* wcrtomb includes the terminating NUL in its return value. */
