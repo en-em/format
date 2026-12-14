@@ -688,6 +688,7 @@ void format_options_resolve(const format_options *input,
     if (input == NULL) {
         resolved->encoding = FORMAT_ENCODING_AUTO;
         resolved->next_character = NULL;
+        resolved->finish_character = NULL;
         resolved->context = NULL;
     } else {
         *resolved = *input;
@@ -803,7 +804,7 @@ static format_error finish_character_sequence(
 {
     if (options->encoding == FORMAT_ENCODING_LOCALE) {
         char reset[MB_LEN_MAX];
-        size_t length = wcrtomb(reset, L'\\0', state);
+        size_t length = wcrtomb(reset, L'\0', state);
         if (length == (size_t)-1)
             return FORMAT_ENCODING_ERROR;
         /* wcrtomb includes the terminating NUL in its return value. */
