@@ -132,6 +132,7 @@ static format_error next_two_byte_character(
         (unsigned char)bytes[1] < 0x40 ||
         (unsigned char)bytes[1] == 0x7f)
         return FORMAT_ENCODING_ERROR;
+    memset(state, 0xa5, sizeof *state);
     *consumed = 2;
     return FORMAT_OK;
 }
@@ -141,7 +142,8 @@ static format_error finish_two_byte_encoding(
 {
     static const char reset[] = "\\x0f";
     custom_boundary_context *tracking = (custom_boundary_context *)context;
-    if (state != tracking->state_address)
+    if (state != tracking->state_address ||
+        ((const unsigned char *)state)[0] != 0xa5)
         return FORMAT_ENCODING_ERROR;
     ++tracking->reset_calls;
     memset(state, 0, sizeof *state);
