@@ -237,9 +237,21 @@ int main(void)
             memset(&sink, 0, sizeof sink);
             assert(run_format_options(">3s", &arg, &sink, &custom) ==
                    FORMAT_OK);
-            assert(sink.length == 5);
-            assert(memcmp(sink.bytes, " \x81\x40\x81\x41", 5) == 0);
+            assert(sink.length == 6);
+            assert(memcmp(sink.bytes, " \x81\x40\x81\x41\x0f", 6) == 0);
             assert(tracking.calls == 2);
+            assert(tracking.reset_calls == 1);
+
+            memset(&sink, 0, sizeof sink);
+            tracking.state_address = NULL;
+            tracking.calls = 0;
+            tracking.reset_calls = 0;
+            assert(run_format_options("<3.1s", &arg, &sink, &custom) ==
+                   FORMAT_OK);
+            assert(sink.length == 4);
+            assert(memcmp(sink.bytes, "\x81\x40\x0f  ", 4) == 0);
+            assert(tracking.calls == 1);
+            assert(tracking.reset_calls == 1);
         }
 
         {
@@ -255,7 +267,7 @@ int main(void)
 
         {
             format_options invalid_custom = {
-                FORMAT_ENCODING_CUSTOM, NULL, NULL
+                .encoding = FORMAT_ENCODING_CUSTOM
             };
             assert(run_format_options("", &arg, &sink, &invalid_custom) ==
                    FORMAT_INVALID_SPEC);
