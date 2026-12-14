@@ -66,6 +66,33 @@ The same public header provides `fmt_fprintf(FILE *, ...)` and
 
 The example above is built and run as part of the project's CTest suite.
 
+## Character encoding options
+
+The four output macros accept an optional `format_options *` as their first
+argument (before the format string, or after the destination arguments for
+`fmt_fprintf`, `fmt_snprintf`, and `fmt_streamprintf`):
+
+```c
+format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
+fmt_snprintf(message, sizeof message, &utf8, "Name: {:>8s}", "Zoë");
+```
+
+The encoding modes are:
+
+- `FORMAT_ENCODING_AUTO` (the default): count UTF-8 characters when the
+  current locale codeset is UTF-8; otherwise count bytes.
+- `FORMAT_ENCODING_BYTES`: count bytes.
+- `FORMAT_ENCODING_UTF8`: validate UTF-8 and count each encoded character once.
+- `FORMAT_ENCODING_LOCALE`: use the current C locale's multibyte conversion
+  state (`mbrlen`).
+- `FORMAT_ENCODING_CUSTOM`: use the supplied `next_character` callback.
+
+The callback reports only the number of bytes occupied by the next character;
+it does not need to decode a code point. Its `mbstate_t` argument is
+zero-initialized for each string and retained as the string is traversed.
+Precision truncation always ends at a character boundary in non-byte modes.
+Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
+
 ## Install and use with CMake
 
 Install the library and public headers to a prefix:
@@ -99,7 +126,7 @@ implementation files are not installed.
 
 The current implementation includes:
 
-- Strings with byte-based precision, width, fill, and alignment.
+- Strings with byte- or character-based precision, width, fill, and alignment.
 - Signed and unsigned integers in binary, character, decimal, octal, and
   hexadecimal forms, including sign, alternate form, and precision.
 - Floating-point values using `e`, `E`, `f`, `F`, `g`, `G`, and percent
