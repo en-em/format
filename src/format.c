@@ -795,6 +795,35 @@ static format_error count_character_units(
     return FORMAT_OK;
 }
 
+static format_error finish_character_sequence(
+    format_stream *stream, const format_options *options, mbstate_t *state)
+{
+    if (options->encoding == FORMAT_ENCODING_LOCALE) {
+        char reset[MB_LEN_MAX];
+        size_t length = wcrtomb(reset, L'\\0', state);
+        if (length == (size_t)-1)
+            return FORMAT_ENCODING_ERROR;
+        /* wcrtomb includes the terminating NUL in its return value. */
+        return length > 1 ? write_all(stream, reset, length - 1) : FORMAT_OK;
+    }
+
+    if (options->encoding == FORMAT_ENCODING_CUSTOM &&
+        options->finish_character != NULL) {
+        sized_string reset = { NULL, NULL };
+        format_error error = options->finish_character(
+            state, &reset, options->context);
+        if (error != FORMAT_OK)
+            return error;
+        if (reset.begin == NULL || reset.end == NULL ||
+            reset.end < reset.begin)
+            return FORMAT_ENCODING_ERROR;
+        return write_all(stream, reset.begin,
+                         (size_t)(reset.end - reset.begin));
+    }
+
+    return FORMAT_OK;
+}
+
 static format_error format_string(format_stream *stream, sized_string value,
                                   const parsed_spec *spec,
                                   const format_options *options)
@@ -810,8 +839,15 @@ static format_error format_string(format_stream *stream, sized_string value,
     length = (size_t)(value.end - value.begin);
     memset(&state, 0, sizeof state);
 
-    /* If neither width nor precision is requested, no boundary scan is needed. */
-    if (spec->has_precision || spec->width != 0) {
+    /* Stateful encodings must be traversed even without width/precision,
+     * so their final shift state can be reset before subsequent output.
+     * UTF-8 is also validated whenever the complete string is emitted.
+     */
+    if (spec->has_precision || spec->width != 0 ||
+        options->encoding == FORMAT_ENCODING_UTF8 ||
+        options->encoding == FORMAT_ENCODING_LOCALE ||
+        (options->encoding == FORMAT_ENCODING_CUSTOM &&
+         options->finish_character != NULL)) {
         while (emit_length < length &&
                (!spec->has_precision || characters < spec->precision)) {
             size_t consumed;
@@ -825,6 +861,7 @@ static format_error format_string(format_stream *stream, sized_string value,
         }
     } else {
         emit_length = length;
+        characters = length;
     }
 
     padding = spec->width > characters ? spec->width - characters : 0;
@@ -843,6 +880,9 @@ static format_error format_string(format_stream *stream, sized_string value,
     if (error != FORMAT_OK)
         return error;
     error = write_all(stream, value.begin, emit_length);
+    if (error != FORMAT_OK)
+        return error;
+    error = finish_character_sequence(stream, options, &state);
     if (error != FORMAT_OK)
         return error;
     return write_repeated(stream, (char)spec->fill, right);
