@@ -126,12 +126,12 @@ digits in groups of three; fractional and exponent digits are not grouped.
 The explicit `,` and `_` grouping options are locale-independent. The `n`
 presentation uses the current locale's grouping pattern and thousands separator
 for decimal integers and the integral part of floating-point values. The locale's
-decimal point replaces `.` in floating-point output. Locale separators count
-toward field width and are applied to precision-added leading zeroes and
-zero-padding digits. Grouping follows `localeconv()->grouping`: nonzero bytes
+decimal point replaces `.` in floating-point output. Locale separators count toward field width according to the
+selected character-boundary mode and are applied to precision-added leading
+zeroes and zero-padding digits. Grouping follows `localeconv()->grouping`: nonzero bytes
 specify successive group sizes, zero repeats the preceding size, and `CHAR_MAX`
-stops further grouping. Multi-byte separators are emitted as-is and their full
-byte lengths count toward width. Do not combine `n` with explicit `,` or `_`
+stops further grouping. Multi-byte separators are emitted as-is; their
+character counts are measured using the selected encoding mode. Do not combine `n` with explicit `,` or `_`
 grouping. Grouping is not supported for character,
 string, or pointer presentations.
 
