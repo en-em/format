@@ -73,6 +73,9 @@ format_error fmt_print_interpolate_with_options(
     if (argc > 64) return FORMAT_RANGE_ERROR;
     *written = 0;
     format_options_resolve(options, &resolved_options);
+    if (resolved_options.encoding < FORMAT_ENCODING_BYTES ||
+        resolved_options.encoding > FORMAT_ENCODING_CUSTOM)
+        return FORMAT_INVALID_SPEC;
     if (resolved_options.encoding == FORMAT_ENCODING_CUSTOM &&
         resolved_options.next_character == NULL)
         return FORMAT_INVALID_SPEC;
