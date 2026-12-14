@@ -125,7 +125,6 @@ static format_error next_two_byte_character(
         tracking->state_address = state;
     else if (tracking->state_address != state)
         return FORMAT_ENCODING_ERROR;
-    ++tracking->calls;
     if (remaining < 2)
         return FORMAT_ENCODING_ERROR;
     if ((unsigned char)bytes[0] < 0x80 ||
@@ -135,6 +134,7 @@ static format_error next_two_byte_character(
     if (((const unsigned char *)state)[0] != tracking->calls)
         return FORMAT_ENCODING_ERROR;
     ++((unsigned char *)state)[0];
+    ++tracking->calls;
     *consumed = 2;
     return FORMAT_OK;
 }
