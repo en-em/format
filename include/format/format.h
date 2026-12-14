@@ -84,8 +84,9 @@ typedef format_error (*format_next_character_fn)(
 );
 
 /* Finish a string's character sequence and return any bytes needed to
- * restore the encoding to its initial shift state. The returned byte range
- * must remain valid until the callback returns to the formatter.
+ * restore the encoding to its initial shift state. The callback must also
+ * update *state to that initial state. The returned byte range must remain
+ * valid until the formatter has emitted it.
  */
 typedef format_error (*format_finish_character_fn)(
     mbstate_t *state,
