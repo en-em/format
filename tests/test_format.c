@@ -119,7 +119,8 @@ static format_error next_two_byte_character(
     if (remaining < 2)
         return FORMAT_ENCODING_ERROR;
     if ((unsigned char)bytes[0] < 0x80 ||
-        (unsigned char)bytes[1] < 0x80)
+        (unsigned char)bytes[1] < 0x40 ||
+        (unsigned char)bytes[1] == 0x7f)
         return FORMAT_ENCODING_ERROR;
     *consumed = 2;
     return FORMAT_OK;
