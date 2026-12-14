@@ -1,5 +1,6 @@
 #include "format/format.h"
 #include "format/format_arg.h"
+#include "format/print.h"
 
 #include <assert.h>
 #include <inttypes.h>
@@ -12,6 +13,7 @@ int main(void)
     sized_string range = { text, text + 2 };
     format_argument a;
     int side_effect_count = 0;
+    char output[32];
 
     a = FORMAT_ARG((char)'A');
     assert(a.type == FORMAT_ARGUMENT_CHARACTER && a.value.character == 'A');
@@ -92,6 +94,20 @@ int main(void)
         a = FORMAT_ARG(u32); assert(a.value.unsigned_integer == (uintmax_t)u32);
         a = FORMAT_ARG(i64); assert(a.value.signed_integer == (intmax_t)i64);
         a = FORMAT_ARG(u64); assert(a.value.unsigned_integer == (uintmax_t)u64);
+    }
+
+    {
+        static const char utf8_text[] = "\\xc3\\xa9";
+        format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
+        format_options bytes = { FORMAT_ENCODING_BYTES, NULL, NULL };
+
+        assert(fmt_snprintf(output, sizeof output, &utf8,
+                            "{:>3s}", utf8_text) == 4);
+        assert(memcmp(output, "  \\xc3\\xa9", 5) == 0);
+
+        assert(fmt_snprintf(output, sizeof output, &bytes,
+                            "{:>3s}", utf8_text) == 3);
+        assert(memcmp(output, " \\xc3\\xa9", 4) == 0);
     }
 
     return 0;
