@@ -248,8 +248,8 @@ int main(void)
             tracking.reset_calls = 0;
             assert(run_format_options("<3.1s", &arg, &sink, &custom) ==
                    FORMAT_OK);
-            assert(sink.length == 4);
-            assert(memcmp(sink.bytes, "\x81\x40\x0f  ", 4) == 0);
+            assert(sink.length == 5);
+            assert(memcmp(sink.bytes, "\x81\x40\x0f  ", 5) == 0);
             assert(tracking.calls == 1);
             assert(tracking.reset_calls == 1);
         }
