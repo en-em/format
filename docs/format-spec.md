@@ -305,12 +305,17 @@ The selected constructor evaluates the argument expression exactly once.
 
 Include `format/print.h` to use the public output macros:
 
-- `fmt_printf(format_string, ...)` writes to `stdout`.
-- `fmt_fprintf(file, format_string, ...)` writes to a `FILE *`.
-- `fmt_snprintf(buffer, max_length, format_string, ...)` writes to a bounded
-  character buffer.
-- `fmt_streamprintf(stream, format_string, ...)` writes through a
+- `fmt_printf([options,] format_string, ...)` writes to `stdout`.
+- `fmt_fprintf(file, [options,] format_string, ...)` writes to a `FILE *`.
+- `fmt_snprintf(buffer, max_length, [options,] format_string, ...)` writes to
+  a bounded character buffer.
+- `fmt_streamprintf(stream, [options,] format_string, ...)` writes through a
   `format_stream`.
+
+An optional `format_options *` selects the character-boundary mode. If omitted,
+`FORMAT_ENCODING_AUTO` uses UTF-8 boundaries when the current locale codeset
+is UTF-8 and bytes otherwise. The options pointer does not count toward the
+64-formatting-argument limit.
 
 The macros convert each formatting argument with `FORMAT_ARG`; callers do
 not need to wrap arguments themselves. They support zero through 64
