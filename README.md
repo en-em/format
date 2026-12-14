@@ -89,7 +89,8 @@ The encoding modes are:
 
 The callback reports only the number of bytes occupied by the next character;
 it does not need to decode a code point. Its `mbstate_t` argument is
-zero-initialized for each string and retained as the string is traversed.
+zero-initialized for each string and retained as the string is traversed. An
+explicit fill character is segmented separately using a fresh state.
 For stateful custom encodings, provide `finish_character` to return the
 shift-reset bytes after each emitted string and reset the supplied state;
 stateless custom encodings may omit it. Locale mode uses `mbrtowc()` to track
