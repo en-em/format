@@ -792,19 +792,6 @@ static format_error format_string(format_stream *stream, sized_string value,
     return write_repeated(stream, (char)spec->fill, right);
 }
 
-static format_error format_string(format_stream *stream, sized_string value,
-                                  const parsed_spec *spec)
-{
-    size_t length, emit_length;
-    if (value.begin == NULL || value.end == NULL || value.end < value.begin)
-        return FORMAT_RANGE_ERROR;
-    length = (size_t)(value.end - value.begin);
-    emit_length = length;
-    if (spec->has_precision && spec->precision < emit_length)
-        emit_length = spec->precision;
-    return emit_field(stream, "", 0, value.begin, emit_length, spec, 0);
-}
-
 static format_error format_character(format_stream *stream,
                                      unsigned char character,
                                      const parsed_spec *spec)
