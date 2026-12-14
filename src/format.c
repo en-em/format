@@ -5,6 +5,12 @@
 #include <limits.h>
 #include <stdint.h>
 #include <string.h>
+#include <locale.h>
+#include <wchar.h>
+#include <ctype.h>
+#if !defined(_WIN32)
+#include <langinfo.h>
+#endif
 
 typedef enum alignment {
     ALIGN_DEFAULT,
@@ -606,6 +612,186 @@ static format_error emit_locale_numeric(
     return write_repeated(stream, fill, right);
 }
 
+static int locale_uses_utf8(void)
+{
+#if defined(_WIN32)
+    const char *name = setlocale(LC_CTYPE, NULL);
+    const char *suffix;
+    char normalized[16];
+    size_t used = 0;
+    if (name == NULL)
+        return 0;
+    suffix = strrchr(name, '.');
+    if (suffix == NULL)
+        return 0;
+    ++suffix;
+    while (*suffix != '\0' && *suffix != '@' && used + 1 < sizeof normalized) {
+        unsigned char ch = (unsigned char)*suffix++;
+        if (isalnum(ch))
+            normalized[used++] = (char)toupper(ch);
+    }
+    normalized[used] = '\0';
+    return strcmp(normalized, "UTF8") == 0 ||
+           strcmp(normalized, "65001") == 0;
+#else
+    const char *name = nl_langinfo(CODESET);
+    char normalized[16];
+    size_t used = 0;
+    if (name == NULL)
+        return 0;
+    while (*name != '\0' && used + 1 < sizeof normalized) {
+        unsigned char ch = (unsigned char)*name++;
+        if (isalnum(ch))
+            normalized[used++] = (char)toupper(ch);
+    }
+    normalized[used] = '\0';
+    return strcmp(normalized, "UTF8") == 0;
+#endif
+}
+
+void format_options_resolve(const format_options *input,
+                            format_options *resolved)
+{
+    if (resolved == NULL)
+        return;
+    if (input == NULL) {
+        resolved->encoding = FORMAT_ENCODING_AUTO;
+        resolved->next_character = NULL;
+        resolved->context = NULL;
+    } else {
+        *resolved = *input;
+    }
+    if (resolved->encoding == FORMAT_ENCODING_AUTO)
+        resolved->encoding = locale_uses_utf8() ? FORMAT_ENCODING_UTF8
+                                                : FORMAT_ENCODING_BYTES;
+}
+
+static format_error utf8_next_character(
+    const char *bytes, size_t remaining, size_t *consumed)
+{
+    unsigned char first = (unsigned char)bytes[0];
+    size_t length, i;
+
+    if (first <= 0x7f) {
+        *consumed = 1;
+        return FORMAT_OK;
+    }
+    if (first >= 0xc2 && first <= 0xdf)
+        length = 2;
+    else if (first >= 0xe0 && first <= 0xef)
+        length = 3;
+    else if (first >= 0xf0 && first <= 0xf4)
+        length = 4;
+    else
+        return FORMAT_ENCODING_ERROR;
+    if (remaining < length)
+        return FORMAT_ENCODING_ERROR;
+    for (i = 1; i < length; ++i) {
+        unsigned char ch = (unsigned char)bytes[i];
+        if (ch < 0x80 || ch > 0xbf)
+            return FORMAT_ENCODING_ERROR;
+    }
+    if ((first == 0xe0 && (unsigned char)bytes[1] < 0xa0) ||
+        (first == 0xed && (unsigned char)bytes[1] > 0x9f) ||
+        (first == 0xf0 && (unsigned char)bytes[1] < 0x90) ||
+        (first == 0xf4 && (unsigned char)bytes[1] > 0x8f))
+        return FORMAT_ENCODING_ERROR;
+    *consumed = length;
+    return FORMAT_OK;
+}
+
+static format_error next_character_length(
+    const format_options *options, const char *bytes, size_t remaining,
+    size_t *consumed, mbstate_t *state)
+{
+    size_t length;
+
+    if (remaining == 0 || bytes == NULL || consumed == NULL || state == NULL)
+        return FORMAT_ENCODING_ERROR;
+    switch (options->encoding) {
+    case FORMAT_ENCODING_BYTES:
+        *consumed = 1;
+        return FORMAT_OK;
+    case FORMAT_ENCODING_UTF8:
+        return utf8_next_character(bytes, remaining, consumed);
+    case FORMAT_ENCODING_LOCALE:
+        length = mbrlen(bytes, remaining, state);
+        if (length == (size_t)-1 || length == (size_t)-2)
+            return FORMAT_ENCODING_ERROR;
+        *consumed = length == 0 ? 1 : length;
+        return FORMAT_OK;
+    case FORMAT_ENCODING_CUSTOM:
+        if (options->next_character == NULL)
+            return FORMAT_INVALID_SPEC;
+        length = 0;
+        {
+            format_error error = options->next_character(
+                bytes, remaining, &length, state, options->context);
+            if (error != FORMAT_OK)
+                return error;
+        }
+        if (length == 0 || length > remaining)
+            return FORMAT_ENCODING_ERROR;
+        *consumed = length;
+        return FORMAT_OK;
+    default:
+        return FORMAT_INVALID_SPEC;
+    }
+}
+
+static format_error format_string(format_stream *stream, sized_string value,
+                                  const parsed_spec *spec,
+                                  const format_options *options)
+{
+    size_t length, emit_length = 0, characters = 0, padding;
+    size_t left = 0, right = 0;
+    alignment align = spec->align;
+    mbstate_t state;
+    format_error error;
+
+    if (value.begin == NULL || value.end == NULL || value.end < value.begin)
+        return FORMAT_RANGE_ERROR;
+    length = (size_t)(value.end - value.begin);
+    memset(&state, 0, sizeof state);
+
+    /* If neither width nor precision is requested, no boundary scan is needed. */
+    if (spec->has_precision || spec->width != 0) {
+        while (emit_length < length &&
+               (!spec->has_precision || characters < spec->precision)) {
+            size_t consumed;
+            error = next_character_length(options, value.begin + emit_length,
+                                          length - emit_length, &consumed,
+                                          &state);
+            if (error != FORMAT_OK)
+                return error;
+            emit_length += consumed;
+            ++characters;
+        }
+    } else {
+        emit_length = length;
+    }
+
+    padding = spec->width > characters ? spec->width - characters : 0;
+    if (align == ALIGN_DEFAULT)
+        align = ALIGN_LEFT;
+    if (align == ALIGN_LEFT)
+        right = padding;
+    else if (align == ALIGN_CENTER) {
+        left = padding / 2;
+        right = padding - left;
+    } else {
+        left = padding;
+    }
+
+    error = write_repeated(stream, (char)spec->fill, left);
+    if (error != FORMAT_OK)
+        return error;
+    error = write_all(stream, value.begin, emit_length);
+    if (error != FORMAT_OK)
+        return error;
+    return write_repeated(stream, (char)spec->fill, right);
+}
+
 static format_error format_string(format_stream *stream, sized_string value,
                                   const parsed_spec *spec)
 {
@@ -991,17 +1177,23 @@ static format_error format_float(format_stream *stream,
                       body == buffer ? 0 : 1, body, body_length, spec, 1);
 }
 
-format_error en_em_format_one_argument_with_locale(
+format_error en_em_format_one_argument_with_options(
     format_stream *stream, sized_string format_spec,
-    const format_argument *argument, const format_locale_context *locale)
+    const format_argument *argument, const format_locale_context *locale,
+    const format_options *options)
 {
     parsed_spec spec;
     format_error error;
+    format_options resolved_options;
 
     if (stream == NULL || stream->write == NULL || argument == NULL)
         return FORMAT_IO_ERROR;
     if (locale == NULL)
         return FORMAT_LOCALE_ERROR;
+    format_options_resolve(options, &resolved_options);
+    if (resolved_options.encoding == FORMAT_ENCODING_CUSTOM &&
+        resolved_options.next_character == NULL)
+        return FORMAT_INVALID_SPEC;
     error = parse_spec(format_spec, &spec);
     if (error != FORMAT_OK)
         return error;
@@ -1017,7 +1209,7 @@ format_error en_em_format_one_argument_with_locale(
         if (spec.sign != '-' || spec.alternate || spec.zero ||
             spec.grouping != '\0' || spec.align == ALIGN_INTERNAL)
             return FORMAT_TYPE_MISMATCH;
-        return format_string(stream, argument->value.string, &spec);
+        return format_string(stream, argument->value.string, &spec, &resolved_options);
     case FORMAT_ARGUMENT_CHARACTER:
         return format_character(stream, argument->value.character, &spec);
     case FORMAT_ARGUMENT_SIGNED_INTEGER:
@@ -1036,6 +1228,14 @@ format_error en_em_format_one_argument_with_locale(
     }
 }
 
+format_error en_em_format_one_argument_with_locale(
+    format_stream *stream, sized_string format_spec,
+    const format_argument *argument, const format_locale_context *locale)
+{
+    return en_em_format_one_argument_with_options(stream, format_spec,
+                                                   argument, locale, NULL);
+}
+
 format_error en_em_format_one_argument(format_stream *stream,
                                        sized_string format_spec,
                                        const format_argument *argument)
@@ -1048,8 +1248,8 @@ format_error en_em_format_one_argument(format_stream *stream,
     error = format_locale_context_init(&locale);
     if (error != FORMAT_OK)
         return error;
-    error = en_em_format_one_argument_with_locale(stream, format_spec,
-                                                  argument, &locale);
+    error = en_em_format_one_argument_with_options(stream, format_spec,
+                                                   argument, &locale, NULL);
     format_locale_context_destroy(&locale);
     return error;
 }
