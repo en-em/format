@@ -733,7 +733,7 @@ static format_error utf8_next_character(
 
 static format_error next_character_length(
     const format_options *options, const char *bytes, size_t remaining,
-    size_t *consumed, mbstate_t *state)
+    size_t *consumed, mbstate_t *state, wchar_t *decoded)
 {
     size_t length;
 
@@ -746,7 +746,10 @@ static format_error next_character_length(
     case FORMAT_ENCODING_UTF8:
         return utf8_next_character(bytes, remaining, consumed);
     case FORMAT_ENCODING_LOCALE:
-        length = mbrlen(bytes, remaining, state);
+        if (decoded != NULL)
+            length = mbrtowc(decoded, bytes, remaining, state);
+        else
+            length = mbrlen(bytes, remaining, state);
         if (length == (size_t)-1 || length == (size_t)-2)
             return FORMAT_ENCODING_ERROR;
         *consumed = length == 0 ? 1 : length;
@@ -783,7 +786,7 @@ static format_error count_character_units(
     while (offset < length) {
         size_t consumed;
         format_error error = next_character_length(
-            options, bytes + offset, length - offset, &consumed, &state);
+            options, bytes + offset, length - offset, &consumed, &state, NULL);
         if (error != FORMAT_OK)
             return error;
         offset += consumed;
@@ -832,12 +835,14 @@ static format_error format_string(format_stream *stream, sized_string value,
     size_t left = 0, right = 0;
     alignment align = spec->align;
     mbstate_t state;
+    mbstate_t output_state;
     format_error error;
 
     if (value.begin == NULL || value.end == NULL || value.end < value.begin)
         return FORMAT_RANGE_ERROR;
     length = (size_t)(value.end - value.begin);
     memset(&state, 0, sizeof state);
+    memset(&output_state, 0, sizeof output_state);
 
     /* Stateful encodings must be traversed even without width/precision,
      * so their final shift state can be reset before subsequent output.
@@ -851,11 +856,18 @@ static format_error format_string(format_stream *stream, sized_string value,
         while (emit_length < length &&
                (!spec->has_precision || characters < spec->precision)) {
             size_t consumed;
-            error = next_character_length(options, value.begin + emit_length,
-                                          length - emit_length, &consumed,
-                                          &state);
+            wchar_t decoded;
+            error = next_character_length(
+                options, value.begin + emit_length, length - emit_length,
+                &consumed, &state,
+                options->encoding == FORMAT_ENCODING_LOCALE ? &decoded : NULL);
             if (error != FORMAT_OK)
                 return error;
+            if (options->encoding == FORMAT_ENCODING_LOCALE) {
+                char encoded[MB_LEN_MAX];
+                if (wcrtomb(encoded, decoded, &output_state) == (size_t)-1)
+                    return FORMAT_ENCODING_ERROR;
+            }
             emit_length += consumed;
             ++characters;
         }
@@ -882,7 +894,9 @@ static format_error format_string(format_stream *stream, sized_string value,
     error = write_all(stream, value.begin, emit_length);
     if (error != FORMAT_OK)
         return error;
-    error = finish_character_sequence(stream, options, &state);
+    error = finish_character_sequence(
+        stream, options,
+        options->encoding == FORMAT_ENCODING_LOCALE ? &output_state : &state);
     if (error != FORMAT_OK)
         return error;
     return write_repeated(stream, (char)spec->fill, right);
