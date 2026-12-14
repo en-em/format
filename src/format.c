@@ -871,7 +871,7 @@ static format_error format_string(format_stream *stream, sized_string value,
         while (emit_length < length &&
                (!spec->has_precision || characters < spec->precision)) {
             size_t consumed;
-            wchar_t decoded;
+            wchar_t decoded = L'\\0';
             error = next_character_length(
                 options, value.begin + emit_length, length - emit_length,
                 &consumed, &state,
