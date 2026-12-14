@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(format VERSION 0.3.0
+project(format VERSION 0.4.0
     DESCRIPTION "A Python-style formatting library for C"
     LANGUAGES C
 )
