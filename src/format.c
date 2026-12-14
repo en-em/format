@@ -799,30 +799,29 @@ static format_error count_character_units(
     return FORMAT_OK;
 }
 
-static format_error finish_character_sequence(
-    format_stream *stream, const format_options *options, mbstate_t *state)
+static format_error prepare_character_reset(
+    const format_options *options, mbstate_t *state,
+    char locale_reset[MB_LEN_MAX], sized_string *reset_sequence)
 {
+    reset_sequence->begin = NULL;
+    reset_sequence->end = NULL;
+
     if (options->encoding == FORMAT_ENCODING_LOCALE) {
-        char reset[MB_LEN_MAX];
-        size_t length = wcrtomb(reset, L'\0', state);
+        size_t length = wcrtomb(locale_reset, L'\\0', state);
         if (length == (size_t)-1)
             return FORMAT_ENCODING_ERROR;
         /* wcrtomb includes the terminating NUL in its return value. */
-        return length > 1 ? write_all(stream, reset, length - 1) : FORMAT_OK;
-    }
-
-    if (options->encoding == FORMAT_ENCODING_CUSTOM &&
-        options->finish_character != NULL) {
-        sized_string reset = { NULL, NULL };
+        reset_sequence->begin = locale_reset;
+        reset_sequence->end = locale_reset + (length > 0 ? length - 1 : 0);
+    } else if (options->encoding == FORMAT_ENCODING_CUSTOM &&
+               options->finish_character != NULL) {
         format_error error = options->finish_character(
-            state, &reset, options->context);
+            state, reset_sequence, options->context);
         if (error != FORMAT_OK)
             return error;
-        if (reset.begin == NULL || reset.end == NULL ||
-            reset.end < reset.begin)
+        if (reset_sequence->begin == NULL || reset_sequence->end == NULL ||
+            reset_sequence->end < reset_sequence->begin)
             return FORMAT_ENCODING_ERROR;
-        return write_all(stream, reset.begin,
-                         (size_t)(reset.end - reset.begin));
     }
 
     return FORMAT_OK;
@@ -837,6 +836,8 @@ static format_error format_string(format_stream *stream, sized_string value,
     alignment align = spec->align;
     mbstate_t state;
     mbstate_t output_state;
+    char locale_reset[MB_LEN_MAX];
+    sized_string reset_sequence;
     format_error error;
 
     if (value.begin == NULL || value.end == NULL || value.end < value.begin)
@@ -877,6 +878,13 @@ static format_error format_string(format_stream *stream, sized_string value,
         characters = length;
     }
 
+    error = prepare_character_reset(
+        options,
+        options->encoding == FORMAT_ENCODING_LOCALE ? &output_state : &state,
+        locale_reset, &reset_sequence);
+    if (error != FORMAT_OK)
+        return error;
+
     padding = spec->width > characters ? spec->width - characters : 0;
     if (align == ALIGN_DEFAULT)
         align = ALIGN_LEFT;
@@ -895,11 +903,12 @@ static format_error format_string(format_stream *stream, sized_string value,
     error = write_all(stream, value.begin, emit_length);
     if (error != FORMAT_OK)
         return error;
-    error = finish_character_sequence(
-        stream, options,
-        options->encoding == FORMAT_ENCODING_LOCALE ? &output_state : &state);
-    if (error != FORMAT_OK)
-        return error;
+    if (reset_sequence.begin != NULL) {
+        error = write_all(stream, reset_sequence.begin,
+                          (size_t)(reset_sequence.end - reset_sequence.begin));
+        if (error != FORMAT_OK)
+            return error;
+    }
     return write_repeated(stream, (char)spec->fill, right);
 }
 
