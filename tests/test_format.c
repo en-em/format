@@ -151,8 +151,8 @@ int main(void)
 
     TEST_PROGRESS("encoding-aware string width and precision");
     {
-        static const char utf8_text[] = "\\xc3\\xa9x";
-        static const char invalid_utf8[] = "\\xc0\\xaf";
+        static const char utf8_text[] = "\xc3\xa9x";
+        static const char invalid_utf8[] = "\xc0\xaf";
         format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
         format_options bytes = { FORMAT_ENCODING_BYTES, NULL, NULL };
         format_options custom = {
@@ -165,12 +165,12 @@ int main(void)
         arg.value.string.end = utf8_text + sizeof utf8_text - 1;
         assert(run_format_options(">4s", &arg, &sink, &utf8) == FORMAT_OK);
         assert(sink.length == 5);
-        assert(memcmp(sink.bytes, "  \\xc3\\xa9x", 5) == 0);
+        assert(memcmp(sink.bytes, "  \xc3\xa9x", 5) == 0);
 
         memset(&sink, 0, sizeof sink);
         assert(run_format_options(".1s", &arg, &sink, &utf8) == FORMAT_OK);
         assert(sink.length == 2);
-        assert(memcmp(sink.bytes, "\\xc3\\xa9", 2) == 0);
+        assert(memcmp(sink.bytes, "\xc3\xa9", 2) == 0);
 
         memset(&sink, 0, sizeof sink);
         assert(run_format_options(".1s", &arg, &sink, &bytes) == FORMAT_OK);
@@ -184,14 +184,14 @@ int main(void)
                FORMAT_ENCODING_ERROR);
 
         {
-            static const char pair_text[] = "\\x81\\x40\\x81\\x41";
+            static const char pair_text[] = "\x81\x40\x81\x41";
             arg.value.string.begin = pair_text;
             arg.value.string.end = pair_text + sizeof pair_text - 1;
             memset(&sink, 0, sizeof sink);
             assert(run_format_options(">3s", &arg, &sink, &custom) ==
                    FORMAT_OK);
             assert(sink.length == 5);
-            assert(memcmp(sink.bytes, " \\x81\\x40\\x81\\x41", 5) == 0);
+            assert(memcmp(sink.bytes, " \x81\x40\x81\x41", 5) == 0);
         }
     }
 
