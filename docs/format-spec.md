@@ -180,11 +180,16 @@ and precision use the selected encoding's character boundaries. The default
 `FORMAT_ENCODING_AUTO` mode selects UTF-8 boundaries when the current locale
 codeset is UTF-8, and byte boundaries otherwise. `FORMAT_ENCODING_BYTES`
 always counts bytes; `FORMAT_ENCODING_UTF8` validates UTF-8; and
-`FORMAT_ENCODING_LOCALE` uses `mbrlen` and its `mbstate_t` state. For an
+`FORMAT_ENCODING_LOCALE` uses `mbrtowc` and its `mbstate_t` state. A separate
+wide-to-multibyte state tracks the corresponding output shift state so the
+formatter can emit a reset sequence with `wcrtomb` after the string. For an
 application-defined encoding, `FORMAT_ENCODING_CUSTOM` calls the supplied
 next-character callback. The callback reports the byte length of one character
 and may update its state; it need not convert the character to a code point.
-Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
+Stateful custom encodings must also provide `finish_character`, which returns
+the shift-reset byte range and resets the supplied state. The returned byte
+range must remain valid until emitted. Stateless custom encodings may omit the
+finalizer. Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
 
 ### Floating-point formatting
 
