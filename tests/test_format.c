@@ -506,7 +506,7 @@ int main(void)
             assert(run_format_locale_options(">7n", &arg, &sink, &locale,
                                              &utf8) == FORMAT_OK);
             assert(sink.length == 8);
-            assert(memcmp(sink.bytes, " 12\xc3\xa9345", 8) == 0);
+            assert(memcmp(sink.bytes, " 12\xc3\xa9" "345", 8) == 0);
 
             arg.type = FORMAT_ARGUMENT_FLOAT;
             arg.value.floating = 123.5L;
@@ -514,7 +514,7 @@ int main(void)
             assert(run_format_locale_options(">6n", &arg, &sink, &locale,
                                              &utf8) == FORMAT_OK);
             assert(sink.length == 7);
-            assert(memcmp(sink.bytes, " 123\xc3\xa95", 7) == 0);
+            assert(memcmp(sink.bytes, " 123\xc3\xa9" "5", 7) == 0);
         }
     }
 
