@@ -40,8 +40,8 @@ with an incompatible argument category produces FORMAT_TYPE_MISMATCH.
 
 The current formatter supports:
 
-- Strings: s (or the empty/default type), byte-accurate output, precision,
-  width, fill, and left/right/center alignment.
+- Strings: s (or the empty/default type), byte-accurate output, and
+  encoding-aware precision, width, fill, and left/right/center alignment.
 - Signed and unsigned integers: b, c, d, n, o, x, X (or empty/default d).
 - Floating-point values: e, E, f, F, g, G, n, and % (or empty/default g).
 - Pointers: p (or empty/default p), rendered as lowercase hexadecimal with
@@ -108,12 +108,12 @@ normalizes a rounded zero to positive zero.
 
 ### Width
 
-Width is a minimum field width measured in output bytes. It is not a maximum and
-does not truncate wider values.
-
-Byte-count width is an initial implementation choice. Keep width measurement
-separate so a future implementation can support multibyte encodings and
-display-column width.
+Width is a minimum field width. For string arguments, its unit is selected by
+the per-call encoding options: bytes in byte mode, or characters as identified
+by the selected character-boundary operation in the other modes. It is not a
+maximum and does not truncate wider values. Numeric digits and explicit
+grouping separators are ASCII and each count as one character; locale-provided
+thousands and decimal separators are measured using the selected encoding.
 
 ### Grouping and precision
 
@@ -126,12 +126,12 @@ digits in groups of three; fractional and exponent digits are not grouped.
 The explicit `,` and `_` grouping options are locale-independent. The `n`
 presentation uses the current locale's grouping pattern and thousands separator
 for decimal integers and the integral part of floating-point values. The locale's
-decimal point replaces `.` in floating-point output. Locale separators count
-toward field width and are applied to precision-added leading zeroes and
-zero-padding digits. Grouping follows `localeconv()->grouping`: nonzero bytes
+decimal point replaces `.` in floating-point output. Locale separators count toward field width according to the
+selected character-boundary mode and are applied to precision-added leading
+zeroes and zero-padding digits. Grouping follows `localeconv()->grouping`: nonzero bytes
 specify successive group sizes, zero repeats the preceding size, and `CHAR_MAX`
-stops further grouping. Multi-byte separators are emitted as-is and their full
-byte lengths count toward width. Do not combine `n` with explicit `,` or `_`
+stops further grouping. Multi-byte separators are emitted as-is; their
+character counts are measured using the selected encoding mode. Do not combine `n` with explicit `,` or `_`
 grouping. Grouping is not supported for character,
 string, or pointer presentations.
 
@@ -139,7 +139,9 @@ For floating-point values, the `z` flag is applied after conversion and rounding
 so values that round to zero lose a negative sign while values that remain nonzero
 retain it. Without `z`, negative-zero behavior is unchanged.
 
-String precision is the maximum number of bytes emitted. Integer precision is
+String precision is the maximum number of characters emitted in the selected
+encoding mode, or bytes in byte mode. Truncation never splits a character.
+Integer precision is
 the minimum number of digits, excluding any sign or base prefix. Leading zeroes
 are added when needed; a precision of zero suppresses the digits when the value
 is zero. Integer precision disables the 0 flag, so width padding remains
@@ -173,8 +175,21 @@ converted without overflowing signed arithmetic.
 ### Strings
 
 s emits the byte range represented by sized_string. The range is half-open,
-need not be NUL-terminated, and may contain embedded NUL bytes. String
-precision limits the number of bytes emitted.
+need not be NUL-terminated, and may contain embedded NUL bytes. String width
+and precision use the selected encoding's character boundaries. The default
+`FORMAT_ENCODING_AUTO` mode selects UTF-8 boundaries when the current locale
+codeset is UTF-8, and byte boundaries otherwise. `FORMAT_ENCODING_BYTES`
+always counts bytes; `FORMAT_ENCODING_UTF8` validates UTF-8; and
+`FORMAT_ENCODING_LOCALE` uses `mbrtowc` and its `mbstate_t` state. A separate
+wide-to-multibyte state tracks the corresponding output shift state so the
+formatter can emit a reset sequence with `wcrtomb` after the string. For an
+application-defined encoding, `FORMAT_ENCODING_CUSTOM` calls the supplied
+next-character callback. The callback reports the byte length of one character
+and may update its state; it need not convert the character to a code point.
+Stateful custom encodings must also provide `finish_character`, which returns
+the shift-reset byte range and resets the supplied state. The returned byte
+range must remain valid until emitted. Stateless custom encodings may omit the
+finalizer. Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
 
 ### Floating-point formatting
 
@@ -295,12 +310,17 @@ The selected constructor evaluates the argument expression exactly once.
 
 Include `format/print.h` to use the public output macros:
 
-- `fmt_printf(format_string, ...)` writes to `stdout`.
-- `fmt_fprintf(file, format_string, ...)` writes to a `FILE *`.
-- `fmt_snprintf(buffer, max_length, format_string, ...)` writes to a bounded
-  character buffer.
-- `fmt_streamprintf(stream, format_string, ...)` writes through a
+- `fmt_printf([options,] format_string, ...)` writes to `stdout`.
+- `fmt_fprintf(file, [options,] format_string, ...)` writes to a `FILE *`.
+- `fmt_snprintf(buffer, max_length, [options,] format_string, ...)` writes to
+  a bounded character buffer.
+- `fmt_streamprintf(stream, [options,] format_string, ...)` writes through a
   `format_stream`.
+
+An optional `format_options *` selects the character-boundary mode. If omitted,
+`FORMAT_ENCODING_AUTO` uses UTF-8 boundaries when the current locale codeset
+is UTF-8 and bytes otherwise. The options pointer does not count toward the
+64-formatting-argument limit.
 
 The macros convert each formatting argument with `FORMAT_ARG`; callers do
 not need to wrap arguments themselves. They support zero through 64

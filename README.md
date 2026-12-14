@@ -66,6 +66,38 @@ The same public header provides `fmt_fprintf(FILE *, ...)` and
 
 The example above is built and run as part of the project's CTest suite.
 
+## Character encoding options
+
+The four output macros accept an optional `format_options *` as their first
+argument (before the format string, or after the destination arguments for
+`fmt_fprintf`, `fmt_snprintf`, and `fmt_streamprintf`):
+
+```c
+format_options utf8 = { .encoding = FORMAT_ENCODING_UTF8 };
+fmt_snprintf(message, sizeof message, &utf8, "Name: {:>8s}", "Zoë");
+```
+
+The encoding modes are:
+
+- `FORMAT_ENCODING_AUTO` (the default): count UTF-8 characters when the
+  current locale codeset is UTF-8; otherwise count bytes.
+- `FORMAT_ENCODING_BYTES`: count bytes.
+- `FORMAT_ENCODING_UTF8`: validate UTF-8 and count each encoded character once.
+- `FORMAT_ENCODING_LOCALE`: use the current C locale's multibyte conversion
+  state (`mbrtowc`).
+- `FORMAT_ENCODING_CUSTOM`: use the supplied `next_character` callback.
+
+The callback reports only the number of bytes occupied by the next character;
+it does not need to decode a code point. Its `mbstate_t` argument is
+zero-initialized for each string and retained as the string is traversed.
+For stateful custom encodings, provide `finish_character` to return the
+shift-reset bytes after each emitted string and reset the supplied state;
+stateless custom encodings may omit it. Locale mode uses `mbrtowc()` to track
+the input and a separate `wcrtomb()` state to generate the corresponding
+reset sequence.
+Precision truncation always ends at a character boundary in non-byte modes.
+Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
+
 ## Install and use with CMake
 
 Install the library and public headers to a prefix:
@@ -99,7 +131,7 @@ implementation files are not installed.
 
 The current implementation includes:
 
-- Strings with byte-based precision, width, fill, and alignment.
+- Strings with byte- or character-based precision, width, fill, and alignment.
 - Signed and unsigned integers in binary, character, decimal, octal, and
   hexadecimal forms, including sign, alternate form, and precision.
 - Floating-point values using `e`, `E`, `f`, `F`, `g`, `G`, and percent
@@ -113,7 +145,9 @@ The current implementation includes:
   public output macros.
 
 Locale-aware numeric formatting is available through the `n` presentation.
-UTF-8/code-point-aware width and precision are not implemented yet. The
+String width and precision use the character-boundary modes
+described above. Numeric formatting retains ASCII digits and grouping, while
+locale-provided separators are measured using the selected encoding. The
 specification document distinguishes implemented behavior from reserved or
 planned extensions.
 

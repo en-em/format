@@ -94,6 +94,145 @@ static void expect(const char *spec, const format_argument *arg,
     }
 }
 
+static format_error run_format_options(
+    const char *spec, const format_argument *arg, test_sink *sink,
+    const format_options *options)
+{
+    sized_string format_spec = { spec, spec + strlen(spec) };
+    format_stream stream = { sink, sink_write };
+    format_locale_context locale;
+    format_error error = format_locale_context_init(&locale);
+    if (error != FORMAT_OK)
+        return error;
+    error = en_em_format_one_argument_with_options(
+        &stream, format_spec, arg, &locale, options);
+    format_locale_context_destroy(&locale);
+    return error;
+}
+
+typedef struct custom_boundary_context {
+    const mbstate_t *state_address;
+    size_t calls;
+    size_t reset_calls;
+} custom_boundary_context;
+
+static format_error next_two_byte_character(
+    const char *bytes, size_t remaining, size_t *consumed,
+    mbstate_t *state, void *context)
+{
+    custom_boundary_context *tracking = (custom_boundary_context *)context;
+    if (tracking->state_address == NULL)
+        tracking->state_address = state;
+    else if (tracking->state_address != state)
+        return FORMAT_ENCODING_ERROR;
+    if (remaining < 2)
+        return FORMAT_ENCODING_ERROR;
+    if ((unsigned char)bytes[0] < 0x80 ||
+        (unsigned char)bytes[1] < 0x40 ||
+        (unsigned char)bytes[1] == 0x7f)
+        return FORMAT_ENCODING_ERROR;
+    if (((const unsigned char *)state)[0] != tracking->calls)
+        return FORMAT_ENCODING_ERROR;
+    ++((unsigned char *)state)[0];
+    ++tracking->calls;
+    *consumed = 2;
+    return FORMAT_OK;
+}
+
+static format_error finish_two_byte_encoding(
+    mbstate_t *state, sized_string *reset_sequence, void *context)
+{
+    static const char reset[] = "\x0f";
+    custom_boundary_context *tracking = (custom_boundary_context *)context;
+    if (state != tracking->state_address ||
+        ((const unsigned char *)state)[0] != tracking->calls)
+        return FORMAT_ENCODING_ERROR;
+    ++tracking->reset_calls;
+    memset(state, 0, sizeof *state);
+    reset_sequence->begin = reset;
+    reset_sequence->end = reset + sizeof reset - 1;
+    return FORMAT_OK;
+}
+
+/* A deliberately small boundary provider: it recognizes one emoji ZWJ
+ * sequence and one combining sequence, and treats other ASCII bytes as
+ * individual characters. It tests the formatter contract, not Unicode data.
+ */
+static format_error next_grapheme_test_character(
+    const char *bytes, size_t remaining, size_t *consumed,
+    mbstate_t *state, void *context)
+{
+    static const char emoji[] =
+        "\xf0\x9f\x91\xa9" /* woman */
+        "\xe2\x80\x8d"       /* zero-width joiner */
+        "\xf0\x9f\x92\xbb";/* laptop */
+    static const char combining[] = "e\xcc\x81";
+    (void)state;
+    (void)context;
+
+    if (remaining >= sizeof emoji - 1 &&
+        memcmp(bytes, emoji, sizeof emoji - 1) == 0) {
+        *consumed = sizeof emoji - 1;
+    } else if (remaining >= sizeof combining - 1 &&
+               memcmp(bytes, combining, sizeof combining - 1) == 0) {
+        *consumed = sizeof combining - 1;
+    } else if ((unsigned char)bytes[0] < 0x80) {
+        *consumed = 1;
+    } else {
+        return FORMAT_ENCODING_ERROR;
+    }
+    return FORMAT_OK;
+}
+
+static format_error invalid_boundary_character(
+    const char *bytes, size_t remaining, size_t *consumed,
+    mbstate_t *state, void *context)
+{
+    size_t mode = *(const size_t *)context;
+    (void)bytes;
+    (void)state;
+    if (mode == 0)
+        *consumed = 0;
+    else if (mode == 1)
+        *consumed = remaining + 1;
+    else
+        return FORMAT_RANGE_ERROR;
+    return FORMAT_OK;
+}
+
+static format_error failing_character_finalizer(
+    mbstate_t *state, sized_string *reset_sequence, void *context)
+{
+    (void)state;
+    (void)reset_sequence;
+    (void)context;
+    return FORMAT_RANGE_ERROR;
+}
+
+static format_error invalid_range_finalizer(
+    mbstate_t *state, sized_string *reset_sequence, void *context)
+{
+    static const char reset[] = "x";
+    (void)state;
+    (void)context;
+    reset_sequence->begin = reset + 1;
+    reset_sequence->end = reset;
+    return FORMAT_OK;
+}
+
+typedef struct call_failure_sink {
+    size_t calls;
+    size_t fail_on_call;
+} call_failure_sink;
+
+static size_t call_failure_write(void *data, const char *bytes, size_t length)
+{
+    call_failure_sink *sink = (call_failure_sink *)data;
+    (void)bytes;
+    ++sink->calls;
+    return sink->calls == sink->fail_on_call ? SIZE_MAX : length;
+}
+
 static format_error run_format_locale(
     const char *spec, const format_argument *arg, test_sink *sink,
     const format_locale_context *locale)
@@ -102,6 +241,16 @@ static format_error run_format_locale(
     format_stream stream = { sink, sink_write };
     return en_em_format_one_argument_with_locale(&stream, format_spec,
                                                   arg, locale);
+}
+
+static format_error run_format_locale_options(
+    const char *spec, const format_argument *arg, test_sink *sink,
+    const format_locale_context *locale, const format_options *options)
+{
+    sized_string format_spec = { spec, spec + strlen(spec) };
+    format_stream stream = { sink, sink_write };
+    return en_em_format_one_argument_with_options(
+        &stream, format_spec, arg, locale, options);
 }
 
 int main(void)
@@ -116,6 +265,264 @@ int main(void)
     expect("", &arg, raw, sizeof raw);
     expect(".2s", &arg, raw, 2);
     expect("*^6s", &arg, "*A\0B**", 6);
+
+    TEST_PROGRESS("encoding-aware string width and precision");
+    {
+        static const char utf8_text[] = "\xc3\xa9x";
+        static const char invalid_utf8[] = "\xc0\xaf";
+        format_options utf8 = {
+            .encoding = FORMAT_ENCODING_UTF8
+        };
+        format_options bytes = {
+            .encoding = FORMAT_ENCODING_BYTES
+        };
+        custom_boundary_context tracking = { NULL, 0, 0 };
+        format_options custom = {
+            .encoding = FORMAT_ENCODING_CUSTOM,
+            .next_character = next_two_byte_character,
+            .finish_character = finish_two_byte_encoding,
+            .context = &tracking
+        };
+        format_options locale = {
+            .encoding = FORMAT_ENCODING_LOCALE
+        };
+        test_sink sink = {{0}, 0, 0, 0 };
+
+        arg.type = FORMAT_ARGUMENT_STRING;
+        arg.value.string.begin = utf8_text;
+        arg.value.string.end = utf8_text + sizeof utf8_text - 1;
+        assert(run_format_options(">4s", &arg, &sink, &utf8) == FORMAT_OK);
+        assert(sink.length == 5);
+        assert(memcmp(sink.bytes, "  \xc3\xa9x", 5) == 0);
+
+        memset(&sink, 0, sizeof sink);
+        assert(run_format_options(".1s", &arg, &sink, &utf8) == FORMAT_OK);
+        assert(sink.length == 2);
+        assert(memcmp(sink.bytes, "\xc3\xa9", 2) == 0);
+
+        memset(&sink, 0, sizeof sink);
+        assert(run_format_options(".1s", &arg, &sink, &bytes) == FORMAT_OK);
+        assert(sink.length == 1);
+        assert((unsigned char)sink.bytes[0] == 0xc3);
+
+        arg.value.string.begin = invalid_utf8;
+        arg.value.string.end = invalid_utf8 + sizeof invalid_utf8 - 1;
+        memset(&sink, 0, sizeof sink);
+        assert(run_format_options(".2s", &arg, &sink, &utf8) ==
+               FORMAT_ENCODING_ERROR);
+
+        {
+            static const char pair_text[] = "\x81\x40\x81\x41";
+            arg.value.string.begin = pair_text;
+            arg.value.string.end = pair_text + sizeof pair_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">3s", &arg, &sink, &custom) ==
+                   FORMAT_OK);
+            assert(sink.length == 6);
+            assert(memcmp(sink.bytes, " \x81\x40\x81\x41\x0f", 6) == 0);
+            assert(tracking.calls == 2);
+            assert(tracking.reset_calls == 1);
+
+            memset(&sink, 0, sizeof sink);
+            tracking.state_address = NULL;
+            tracking.calls = 0;
+            tracking.reset_calls = 0;
+            assert(run_format_options("<3.1s", &arg, &sink, &custom) ==
+                   FORMAT_OK);
+            assert(sink.length == 5);
+            assert(memcmp(sink.bytes, "\x81\x40\x0f  ", 5) == 0);
+            assert(tracking.calls == 1);
+            assert(tracking.reset_calls == 1);
+        }
+
+        {
+            static const char emoji_text[] =
+                "\xf0\x9f\x91\xa9"
+                "\xe2\x80\x8d"
+                "\xf0\x9f\x92\xbb";
+            static const char joined_text[] =
+                "A\xf0\x9f\x91\xa9"
+                "\xe2\x80\x8d"
+                "\xf0\x9f\x92\xbb" "B";
+            static const char combining_text[] = "e\xcc\x81x";
+            static const char embedded_nul[] = { 'A', '\0', 'B' };
+            format_options graphemes = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = next_grapheme_test_character
+            };
+
+            arg.value.string.begin = emoji_text;
+            arg.value.string.end = emoji_text + sizeof emoji_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".1s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == sizeof emoji_text - 1);
+            assert(memcmp(sink.bytes, emoji_text, sink.length) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">2s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == sizeof emoji_text);
+            assert(sink.bytes[0] == ' ');
+            assert(memcmp(sink.bytes + 1, emoji_text,
+                          sizeof emoji_text - 1) == 0);
+
+            /* The same emoji is three UTF-8 code points, but one custom
+             * grapheme: UTF-8 mode therefore needs no padding at width 2.
+             */
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">2s", &arg, &sink, &utf8) == FORMAT_OK);
+            assert(sink.length == sizeof emoji_text - 1);
+            assert(memcmp(sink.bytes, emoji_text, sink.length) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".0s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 0);
+
+            arg.value.string.begin = joined_text;
+            arg.value.string.end = joined_text + sizeof joined_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".2s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 1 + sizeof emoji_text - 1);
+            assert(memcmp(sink.bytes, joined_text, sink.length) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".3s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == sizeof joined_text - 1);
+            assert(memcmp(sink.bytes, joined_text, sink.length) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options("<2s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == sizeof joined_text - 1);
+            assert(memcmp(sink.bytes, joined_text, sink.length) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">5s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 2 + sizeof joined_text - 1);
+            assert(memcmp(sink.bytes, "  ", 2) == 0);
+            assert(memcmp(sink.bytes + 2, joined_text,
+                          sizeof joined_text - 1) == 0);
+
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options("*^5s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 2 + sizeof joined_text - 1);
+            assert(sink.bytes[0] == '*' && sink.bytes[sink.length - 1] == '*');
+            assert(memcmp(sink.bytes + 1, joined_text,
+                          sizeof joined_text - 1) == 0);
+
+            arg.value.string.begin = combining_text;
+            arg.value.string.end = combining_text + sizeof combining_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".1s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 3);
+            assert(memcmp(sink.bytes, combining_text, 3) == 0);
+
+            arg.value.string.begin = embedded_nul;
+            arg.value.string.end = embedded_nul + sizeof embedded_nul;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".2s", &arg, &sink, &graphemes) ==
+                   FORMAT_OK);
+            assert(sink.length == 2 && sink.bytes[0] == 'A' &&
+                   sink.bytes[1] == '\0');
+        }
+
+        {
+            static const char one_character[] = "x";
+            size_t mode;
+            format_options bad = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = invalid_boundary_character,
+                .context = &mode
+            };
+            arg.value.string.begin = one_character;
+            arg.value.string.end = one_character + 1;
+            memset(&sink, 0, sizeof sink);
+            mode = 0;
+            assert(run_format_options(".1s", &arg, &sink, &bad) ==
+                   FORMAT_ENCODING_ERROR);
+            mode = 1;
+            assert(run_format_options(".1s", &arg, &sink, &bad) ==
+                   FORMAT_ENCODING_ERROR);
+            mode = 2;
+            assert(run_format_options(".1s", &arg, &sink, &bad) ==
+                   FORMAT_RANGE_ERROR);
+        }
+
+        {
+            static const char one_character[] = "x";
+            format_options failing_finalizer = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = next_grapheme_test_character,
+                .finish_character = failing_character_finalizer
+            };
+            format_options invalid_range = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = next_grapheme_test_character,
+                .finish_character = invalid_range_finalizer
+            };
+            arg.value.string.begin = one_character;
+            arg.value.string.end = one_character + 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(".1s", &arg, &sink,
+                                      &failing_finalizer) == FORMAT_RANGE_ERROR);
+            assert(run_format_options(".1s", &arg, &sink,
+                                      &invalid_range) == FORMAT_ENCODING_ERROR);
+        }
+
+        {
+            static const char one_character[] = "\x81\x40";
+            custom_boundary_context failure_tracking = { NULL, 0, 0 };
+            format_options stateful = {
+                .encoding = FORMAT_ENCODING_CUSTOM,
+                .next_character = next_two_byte_character,
+                .finish_character = finish_two_byte_encoding,
+                .context = &failure_tracking
+            };
+            call_failure_sink failed_sink = { 0, 2 };
+            format_stream failed_stream = { &failed_sink, call_failure_write };
+            format_locale_context locale_context;
+            static const char spec_text[] = "<3.1s";
+            sized_string spec = {
+                spec_text, spec_text + sizeof spec_text - 1
+            };
+
+            arg.value.string.begin = one_character;
+            arg.value.string.end = one_character + sizeof one_character - 1;
+            assert(format_locale_context_init(&locale_context) == FORMAT_OK);
+            assert(en_em_format_one_argument_with_options(
+                       &failed_stream, spec, &arg, &locale_context,
+                       &stateful) == FORMAT_IO_ERROR);
+            format_locale_context_destroy(&locale_context);
+            assert(failed_sink.calls == 2);
+            assert(failure_tracking.calls == 1);
+        }
+
+        {
+            static const char ascii_text[] = "abc";
+            arg.value.string.begin = ascii_text;
+            arg.value.string.end = ascii_text + sizeof ascii_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">4s", &arg, &sink, &locale) ==
+                   FORMAT_OK);
+            assert(sink.length == 4);
+            assert(memcmp(sink.bytes, " abc", 4) == 0);
+        }
+
+        {
+            format_options invalid_custom = {
+                .encoding = FORMAT_ENCODING_CUSTOM
+            };
+            assert(run_format_options("", &arg, &sink, &invalid_custom) ==
+                   FORMAT_INVALID_SPEC);
+        }
+    }
 
     TEST_PROGRESS("character formatting");
     arg.type = FORMAT_ARGUMENT_CHARACTER;
@@ -368,6 +775,34 @@ int main(void)
             assert(run_format_locale("n", &arg, &sink, &locale) == FORMAT_OK);
             assert(sink.length == 11);
             assert(memcmp(sink.bytes, "123456::789", 11) == 0);
+        }
+
+        {
+            char utf8_grouping[] = { 3, 0 };
+            static const char separator[] = "\xc3\xa9";
+            format_options utf8 = { .encoding = FORMAT_ENCODING_UTF8 };
+            locale.grouping = utf8_grouping;
+            locale.grouping_length = 2;
+            locale.thousands_sep = (char *)separator;
+            locale.thousands_sep_length = sizeof separator - 1;
+            locale.decimal_point = (char *)separator;
+            locale.decimal_point_length = sizeof separator - 1;
+
+            arg.type = FORMAT_ARGUMENT_UNSIGNED_INTEGER;
+            arg.value.unsigned_integer = 12345;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_locale_options(">7n", &arg, &sink, &locale,
+                                             &utf8) == FORMAT_OK);
+            assert(sink.length == 8);
+            assert(memcmp(sink.bytes, " 12\xc3\xa9" "345", 8) == 0);
+
+            arg.type = FORMAT_ARGUMENT_FLOAT;
+            arg.value.floating = 123.5L;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_locale_options(">6n", &arg, &sink, &locale,
+                                             &utf8) == FORMAT_OK);
+            assert(sink.length == 7);
+            assert(memcmp(sink.bytes, " 123\xc3\xa9" "5", 7) == 0);
         }
     }
 
