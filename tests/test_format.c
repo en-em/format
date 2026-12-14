@@ -457,7 +457,7 @@ int main(void)
         }
 
         {
-            static const char one_character[] = "x";
+            static const char one_character[] = "\\x81\\x40";
             custom_boundary_context tracking = { NULL, 0, 0 };
             format_options stateful = {
                 .encoding = FORMAT_ENCODING_CUSTOM,
@@ -471,14 +471,14 @@ int main(void)
             sized_string spec = { "<3.1s", "<3.1s" + 5 };
 
             arg.value.string.begin = one_character;
-            arg.value.string.end = one_character + 1;
+            arg.value.string.end = one_character + sizeof one_character - 1;
             assert(format_locale_context_init(&locale_context) == FORMAT_OK);
             assert(en_em_format_one_argument_with_options(
                        &failed_stream, spec, &arg, &locale_context,
                        &stateful) == FORMAT_IO_ERROR);
             format_locale_context_destroy(&locale_context);
             assert(failed_sink.calls == 2);
-            assert(tracking.calls == 0);
+            assert(tracking.calls == 1);
         }
 
         {
