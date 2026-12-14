@@ -97,17 +97,17 @@ int main(void)
     }
 
     {
-        static const char utf8_text[] = "\\xc3\\xa9";
+        static const char utf8_text[] = "\xc3\xa9";
         format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
         format_options bytes = { FORMAT_ENCODING_BYTES, NULL, NULL };
 
         assert(fmt_snprintf(output, sizeof output, &utf8,
                             "{:>3s}", utf8_text) == 4);
-        assert(memcmp(output, "  \\xc3\\xa9", 5) == 0);
+        assert(memcmp(output, "  \xc3\xa9", 5) == 0);
 
         assert(fmt_snprintf(output, sizeof output, &bytes,
                             "{:>3s}", utf8_text) == 3);
-        assert(memcmp(output, " \\xc3\\xa9", 4) == 0);
+        assert(memcmp(output, " \xc3\xa9", 4) == 0);
     }
 
     return 0;
