@@ -18,12 +18,12 @@ fields such as {name} are outside this library's C API.
 
 ## Grammar
 
-The intended grammar is byte-oriented:
+The grammar is expressed in terms of the selected character-boundary mode:
 
     format_spec ::= [[fill]align][sign]["z"]["#"]["0"][width][grouping]
                     ["." precision][type]
 
-    fill        ::= BYTE
+    fill        ::= CHARACTER
     align       ::= "<" | "=" | ">" | "^"
     sign        ::= "+" | "-" | " "
     width       ::= DIGIT+
@@ -77,12 +77,15 @@ The default fill is an ASCII space.
 - = places padding after the sign and any base prefix, before digits.
 - ^ means center alignment.
 
-The fill character precedes the alignment character. Initially, fill is one
-byte. Multibyte fill sequences are a future extension.
+The fill character precedes the alignment character. It is exactly one character
+according to the selected character-boundary mode and may occupy multiple bytes.
+The complete byte sequence is repeated for each padding character. In byte mode,
+a fill character is one byte; in UTF-8, locale, and custom modes, its boundary is
+determined by the corresponding decoder or callback.
 
 Strings default to left alignment; numbers default to right alignment.
-Center alignment puts the extra padding byte on the right when the remaining
-padding is odd.
+Center alignment puts the extra padding character on the right when the
+remaining padding is odd.
 
 ### Sign
 
@@ -189,7 +192,9 @@ and may update its state; it need not convert the character to a code point.
 Stateful custom encodings must also provide `finish_character`, which returns
 the shift-reset byte range and resets the supplied state. The returned byte
 range must remain valid until emitted. Stateless custom encodings may omit the
-finalizer. Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
+finalizer. Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`. The same
+character-boundary operation is used to parse a multibyte fill character in the
+format specification. Fill sequences must contain exactly one character.
 
 ### Floating-point formatting
 

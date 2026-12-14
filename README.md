@@ -59,7 +59,7 @@ int main(void)
 The first call writes to `stdout`. The second formats into a bounded buffer;
 its return value is the number of bytes that would have been written, excluding
 the terminating NUL. The `{:>8s}` field right-aligns the string in a minimum
-field width of eight bytes.
+field width of eight characters.
 
 The same public header provides `fmt_fprintf(FILE *, ...)` and
 `fmt_streamprintf(format_stream *, ...)`.
@@ -89,13 +89,16 @@ The encoding modes are:
 
 The callback reports only the number of bytes occupied by the next character;
 it does not need to decode a code point. Its `mbstate_t` argument is
-zero-initialized for each string and retained as the string is traversed.
+zero-initialized for each string and retained as the string is traversed. An
+explicit fill character is segmented separately using a fresh state.
 For stateful custom encodings, provide `finish_character` to return the
 shift-reset bytes after each emitted string and reset the supplied state;
 stateless custom encodings may omit it. Locale mode uses `mbrtowc()` to track
 the input and a separate `wcrtomb()` state to generate the corresponding
 reset sequence.
 Precision truncation always ends at a character boundary in non-byte modes.
+A fill character is also identified by the selected boundary mode and may
+occupy multiple bytes; its complete byte sequence is repeated for padding.
 Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
 
 ## Install and use with CMake
@@ -145,8 +148,11 @@ The current implementation includes:
   public output macros.
 
 Locale-aware numeric formatting is available through the `n` presentation.
-String width and precision use the character-boundary modes
-described above. Numeric formatting retains ASCII digits and grouping, while
+String width, precision, and fill use the character-boundary modes
+described above. The core library does not implement grapheme segmentation or
+terminal display-width measurement; applications can supply custom boundaries.
+Optional integrations with external segmentation libraries are a separate
+future consideration. Numeric formatting retains ASCII digits and grouping, while
 locale-provided separators are measured using the selected encoding. The
 specification document distinguishes implemented behavior from reserved or
 planned extensions.
