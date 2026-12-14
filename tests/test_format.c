@@ -113,6 +113,7 @@ static format_error run_format_options(
 typedef struct custom_boundary_context {
     const mbstate_t *state_address;
     size_t calls;
+    size_t reset_calls;
 } custom_boundary_context;
 
 static format_error next_two_byte_character(
@@ -132,6 +133,20 @@ static format_error next_two_byte_character(
         (unsigned char)bytes[1] == 0x7f)
         return FORMAT_ENCODING_ERROR;
     *consumed = 2;
+    return FORMAT_OK;
+}
+
+static format_error finish_two_byte_encoding(
+    mbstate_t *state, sized_string *reset_sequence, void *context)
+{
+    static const char reset[] = "\\x0f";
+    custom_boundary_context *tracking = (custom_boundary_context *)context;
+    if (state != tracking->state_address)
+        return FORMAT_ENCODING_ERROR;
+    ++tracking->reset_calls;
+    memset(state, 0, sizeof *state);
+    reset_sequence->begin = reset;
+    reset_sequence->end = reset + sizeof reset - 1;
     return FORMAT_OK;
 }
 
@@ -172,13 +187,22 @@ int main(void)
     {
         static const char utf8_text[] = "\xc3\xa9x";
         static const char invalid_utf8[] = "\xc0\xaf";
-        format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
-        format_options bytes = { FORMAT_ENCODING_BYTES, NULL, NULL };
-        custom_boundary_context tracking = { NULL, 0 };
-        format_options custom = {
-            FORMAT_ENCODING_CUSTOM, next_two_byte_character, &tracking
+        format_options utf8 = {
+            .encoding = FORMAT_ENCODING_UTF8
         };
-        format_options locale = { FORMAT_ENCODING_LOCALE, NULL, NULL };
+        format_options bytes = {
+            .encoding = FORMAT_ENCODING_BYTES
+        };
+        custom_boundary_context tracking = { NULL, 0, 0 };
+        format_options custom = {
+            .encoding = FORMAT_ENCODING_CUSTOM,
+            .next_character = next_two_byte_character,
+            .finish_character = finish_two_byte_encoding,
+            .context = &tracking
+        };
+        format_options locale = {
+            .encoding = FORMAT_ENCODING_LOCALE
+        };
         test_sink sink = {{0}, 0, 0, 0 };
 
         arg.type = FORMAT_ARGUMENT_STRING;
@@ -492,7 +516,7 @@ int main(void)
         {
             char utf8_grouping[] = { 3, 0 };
             static const char separator[] = "\xc3\xa9";
-            format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
+            format_options utf8 = { .encoding = FORMAT_ENCODING_UTF8 };
             locale.grouping = utf8_grouping;
             locale.grouping_length = 2;
             locale.thousands_sep = (char *)separator;
