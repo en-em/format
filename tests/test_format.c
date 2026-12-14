@@ -94,6 +94,37 @@ static void expect(const char *spec, const format_argument *arg,
     }
 }
 
+static format_error run_format_options(
+    const char *spec, const format_argument *arg, test_sink *sink,
+    const format_options *options)
+{
+    sized_string format_spec = { spec, spec + strlen(spec) };
+    format_stream stream = { sink, sink_write };
+    format_locale_context locale;
+    format_error error = format_locale_context_init(&locale);
+    if (error != FORMAT_OK)
+        return error;
+    error = en_em_format_one_argument_with_options(
+        &stream, format_spec, arg, &locale, options);
+    format_locale_context_destroy(&locale);
+    return error;
+}
+
+static format_error next_two_byte_character(
+    const char *bytes, size_t remaining, size_t *consumed,
+    mbstate_t *state, void *context)
+{
+    (void)state;
+    (void)context;
+    if (remaining < 2)
+        return FORMAT_ENCODING_ERROR;
+    if ((unsigned char)bytes[0] < 0x80 ||
+        (unsigned char)bytes[1] < 0x80)
+        return FORMAT_ENCODING_ERROR;
+    *consumed = 2;
+    return FORMAT_OK;
+}
+
 static format_error run_format_locale(
     const char *spec, const format_argument *arg, test_sink *sink,
     const format_locale_context *locale)
@@ -116,6 +147,52 @@ int main(void)
     expect("", &arg, raw, sizeof raw);
     expect(".2s", &arg, raw, 2);
     expect("*^6s", &arg, "*A\0B**", 6);
+
+    TEST_PROGRESS("encoding-aware string width and precision");
+    {
+        static const char utf8_text[] = "\\xc3\\xa9x";
+        static const char invalid_utf8[] = "\\xc0\\xaf";
+        format_options utf8 = { FORMAT_ENCODING_UTF8, NULL, NULL };
+        format_options bytes = { FORMAT_ENCODING_BYTES, NULL, NULL };
+        format_options custom = {
+            FORMAT_ENCODING_CUSTOM, next_two_byte_character, NULL
+        };
+        test_sink sink = {{0}, 0, 0, 0};
+
+        arg.type = FORMAT_ARGUMENT_STRING;
+        arg.value.string.begin = utf8_text;
+        arg.value.string.end = utf8_text + sizeof utf8_text - 1;
+        assert(run_format_options(">4s", &arg, &sink, &utf8) == FORMAT_OK);
+        assert(sink.length == 5);
+        assert(memcmp(sink.bytes, "  \\xc3\\xa9x", 5) == 0);
+
+        memset(&sink, 0, sizeof sink);
+        assert(run_format_options(".1s", &arg, &sink, &utf8) == FORMAT_OK);
+        assert(sink.length == 2);
+        assert(memcmp(sink.bytes, "\\xc3\\xa9", 2) == 0);
+
+        memset(&sink, 0, sizeof sink);
+        assert(run_format_options(".1s", &arg, &sink, &bytes) == FORMAT_OK);
+        assert(sink.length == 1);
+        assert((unsigned char)sink.bytes[0] == 0xc3);
+
+        arg.value.string.begin = invalid_utf8;
+        arg.value.string.end = invalid_utf8 + sizeof invalid_utf8 - 1;
+        memset(&sink, 0, sizeof sink);
+        assert(run_format_options(".2s", &arg, &sink, &utf8) ==
+               FORMAT_ENCODING_ERROR);
+
+        {
+            static const char pair_text[] = "\\x81\\x40\\x81\\x41";
+            arg.value.string.begin = pair_text;
+            arg.value.string.end = pair_text + sizeof pair_text - 1;
+            memset(&sink, 0, sizeof sink);
+            assert(run_format_options(">3s", &arg, &sink, &custom) ==
+                   FORMAT_OK);
+            assert(sink.length == 5);
+            assert(memcmp(sink.bytes, " \\x81\\x40\\x81\\x41", 5) == 0);
+        }
+    }
 
     TEST_PROGRESS("character formatting");
     arg.type = FORMAT_ARGUMENT_CHARACTER;
