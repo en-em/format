@@ -40,8 +40,8 @@ with an incompatible argument category produces FORMAT_TYPE_MISMATCH.
 
 The current formatter supports:
 
-- Strings: s (or the empty/default type), byte-accurate output, precision,
-  width, fill, and left/right/center alignment.
+- Strings: s (or the empty/default type), byte-accurate output, and
+  encoding-aware precision, width, fill, and left/right/center alignment.
 - Signed and unsigned integers: b, c, d, n, o, x, X (or empty/default d).
 - Floating-point values: e, E, f, F, g, G, n, and % (or empty/default g).
 - Pointers: p (or empty/default p), rendered as lowercase hexadecimal with
@@ -108,12 +108,12 @@ normalizes a rounded zero to positive zero.
 
 ### Width
 
-Width is a minimum field width measured in output bytes. It is not a maximum and
-does not truncate wider values.
-
-Byte-count width is an initial implementation choice. Keep width measurement
-separate so a future implementation can support multibyte encodings and
-display-column width.
+Width is a minimum field width. For string arguments, its unit is selected by
+the per-call encoding options: bytes in byte mode, or characters as identified
+by the selected character-boundary operation in the other modes. It is not a
+maximum and does not truncate wider values. Numeric output currently retains
+its existing width calculation; its generated digits and explicit grouping
+separators are single-byte characters.
 
 ### Grouping and precision
 
@@ -139,7 +139,9 @@ For floating-point values, the `z` flag is applied after conversion and rounding
 so values that round to zero lose a negative sign while values that remain nonzero
 retain it. Without `z`, negative-zero behavior is unchanged.
 
-String precision is the maximum number of bytes emitted. Integer precision is
+String precision is the maximum number of characters emitted in the selected
+encoding mode, or bytes in byte mode. Truncation never splits a character.
+Integer precision is
 the minimum number of digits, excluding any sign or base prefix. Leading zeroes
 are added when needed; a precision of zero suppresses the digits when the value
 is zero. Integer precision disables the 0 flag, so width padding remains
@@ -173,8 +175,16 @@ converted without overflowing signed arithmetic.
 ### Strings
 
 s emits the byte range represented by sized_string. The range is half-open,
-need not be NUL-terminated, and may contain embedded NUL bytes. String
-precision limits the number of bytes emitted.
+need not be NUL-terminated, and may contain embedded NUL bytes. String width
+and precision use the selected encoding's character boundaries. The default
+`FORMAT_ENCODING_AUTO` mode selects UTF-8 boundaries when the current locale
+codeset is UTF-8, and byte boundaries otherwise. `FORMAT_ENCODING_BYTES`
+always counts bytes; `FORMAT_ENCODING_UTF8` validates UTF-8; and
+`FORMAT_ENCODING_LOCALE` uses `mbrlen` and its `mbstate_t` state. For an
+application-defined encoding, `FORMAT_ENCODING_CUSTOM` calls the supplied
+next-character callback. The callback reports the byte length of one character
+and may update its state; it need not convert the character to a code point.
+Invalid or incomplete sequences return `FORMAT_ENCODING_ERROR`.
 
 ### Floating-point formatting
 
