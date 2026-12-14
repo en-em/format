@@ -140,7 +140,9 @@ The current implementation includes:
   public output macros.
 
 Locale-aware numeric formatting is available through the `n` presentation.
-UTF-8/code-point-aware width and precision are not implemented yet. The
+String width and precision use the character-boundary modes
+described above. Numeric formatting retains ASCII digits and grouping, while
+locale-provided separators are measured using the selected encoding. The
 specification document distinguishes implemented behavior from reserved or
 planned extensions.
 
