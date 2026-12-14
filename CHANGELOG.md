@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here.
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- Character-aware string width and precision with byte, UTF-8, locale, and
+  application-defined character-boundary modes.
+- Stateful custom character-boundary callbacks with optional shift-reset
+  finalization for stateful encodings.
+- Multi-byte fill characters: the selected boundary mode identifies one fill
+  character, and the complete encoded byte sequence is repeated for padding.
+- Character-aware measurement of locale-provided numeric separators.
+
+### Scope and limitations
+
+- The core library does not provide built-in grapheme-cluster segmentation;
+  applications may supply custom boundary callbacks. Optional integrations
+  with external segmentation libraries are deferred for separate discussion.
+- The core library does not calculate terminal display-cell widths for
+  double-width characters. Optional external-library integration may be
+  considered separately.
+- Character width means the number of units reported by the selected boundary
+  operation, not terminal columns or user-perceived grapheme clusters unless
+  the caller supplies such a boundary operation.
+
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
