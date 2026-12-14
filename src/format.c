@@ -332,7 +332,7 @@ static format_error emit_integer_field(format_stream *stream,
         fill = '0';
         zero_grouped_padding = group_size != 0;
         if (zero_grouped_padding) {
-            padding = spec->width > total ? spec->width - total : 0;
+            padding = spec->width > total_units ? spec->width - total_units : 0;
             for (;;) {
                 size_t padded_digits, padded_separators, current;
                 if (digit_total > SIZE_MAX - padding)
@@ -494,15 +494,20 @@ static format_error write_locale_grouped_digits(
     return used == 0 ? FORMAT_OK : write_all(stream, buffer, used);
 }
 
+static format_error count_character_units(
+    const format_options *options, const char *bytes, size_t length,
+    size_t *units);
+
 static format_error emit_locale_numeric(
     format_stream *stream, const char *prefix, size_t prefix_length,
     size_t leading_zeros, const char *digits, size_t digit_count,
     const char *suffix, size_t suffix_length, int replace_decimal_point,
-    const format_locale_context *locale, const parsed_spec *spec,
-    int allow_zero_padding)
+    const format_locale_context *locale, const format_options *options,
+    const parsed_spec *spec, int allow_zero_padding)
 {
     size_t digit_total, separators, grouped_length, suffix_output_length;
-    size_t total, padding, left = 0, right = 0, zero_padding = 0;
+    size_t separator_units, decimal_units = 0, suffix_units;
+    size_t total_units, padding, left = 0, right = 0, zero_padding = 0;
     alignment align = spec->align;
     char fill = (char)spec->fill;
     int grouped_zero_padding = 0;
@@ -520,6 +525,33 @@ static format_error emit_locale_numeric(
     if (grouped_length < digit_total)
         return FORMAT_RANGE_ERROR;
 
+    error = count_character_units(options, locale->thousands_sep,
+                                  locale->thousands_sep_length,
+                                  &separator_units);
+    if (error != FORMAT_OK)
+        return error;
+    suffix_units = suffix_length;
+    if (replace_decimal_point && suffix_length != 0 && suffix[0] == '.') {
+        error = count_character_units(options, locale->decimal_point,
+                                      locale->decimal_point_length,
+                                      &decimal_units);
+        if (error != FORMAT_OK)
+            return error;
+        suffix_units = suffix_length - 1;
+        if (decimal_units > SIZE_MAX - suffix_units)
+            return FORMAT_RANGE_ERROR;
+        suffix_units += decimal_units;
+    }
+    if (prefix_length > SIZE_MAX - digit_total)
+        return FORMAT_RANGE_ERROR;
+    total_units = prefix_length + digit_total;
+    if (separators != 0 && separator_units > (SIZE_MAX - total_units) / separators)
+        return FORMAT_RANGE_ERROR;
+    total_units += separators * separator_units;
+    if (suffix_units > SIZE_MAX - total_units)
+        return FORMAT_RANGE_ERROR;
+    total_units += suffix_units;
+
     suffix_output_length = suffix_length;
     if (replace_decimal_point && suffix_length != 0 && suffix[0] == '.') {
         suffix_output_length = suffix_length - 1;
@@ -529,16 +561,13 @@ static format_error emit_locale_numeric(
     }
     if (grouped_length > SIZE_MAX - suffix_output_length)
         return FORMAT_RANGE_ERROR;
-    total = grouped_length + suffix_output_length;
-    if (prefix_length > SIZE_MAX - total)
-        return FORMAT_RANGE_ERROR;
-    total += prefix_length;
 
     if (allow_zero_padding && spec->zero &&
         spec->align == ALIGN_DEFAULT) {
         grouped_zero_padding = 1;
         fill = '0';
-        zero_padding = spec->width > total ? spec->width - total : 0;
+        zero_padding = spec->width > total_units
+                           ? spec->width - total_units : 0;
         for (;;) {
             size_t padded_digits, padded_separators, current;
             if (digit_total > SIZE_MAX - zero_padding)
@@ -549,12 +578,14 @@ static format_error emit_locale_numeric(
             if (locale->thousands_sep_length != 0 &&
                 padded_separators > SIZE_MAX / locale->thousands_sep_length)
                 return FORMAT_RANGE_ERROR;
-            current = padded_digits +
-                padded_separators * locale->thousands_sep_length;
-            if (current < padded_digits ||
-                suffix_output_length > SIZE_MAX - current)
+            current = padded_digits;
+            if (padded_separators != 0 &&
+                separator_units > (SIZE_MAX - current) / padded_separators)
                 return FORMAT_RANGE_ERROR;
-            current += suffix_output_length;
+            current += padded_separators * separator_units;
+            if (suffix_units > SIZE_MAX - current)
+                return FORMAT_RANGE_ERROR;
+            current += suffix_units;
             if (prefix_length > SIZE_MAX - current)
                 return FORMAT_RANGE_ERROR;
             current += prefix_length;
@@ -739,6 +770,31 @@ static format_error next_character_length(
     }
 }
 
+static format_error count_character_units(
+    const format_options *options, const char *bytes, size_t length,
+    size_t *units)
+{
+    mbstate_t state;
+    size_t offset = 0, count = 0;
+
+    if (options == NULL || units == NULL || (length != 0 && bytes == NULL))
+        return FORMAT_ENCODING_ERROR;
+    memset(&state, 0, sizeof state);
+    while (offset < length) {
+        size_t consumed;
+        format_error error = next_character_length(
+            options, bytes + offset, length - offset, &consumed, &state);
+        if (error != FORMAT_OK)
+            return error;
+        offset += consumed;
+        if (count == SIZE_MAX)
+            return FORMAT_RANGE_ERROR;
+        ++count;
+    }
+    *units = count;
+    return FORMAT_OK;
+}
+
 static format_error format_string(format_stream *stream, sized_string value,
                                   const parsed_spec *spec,
                                   const format_options *options)
@@ -809,7 +865,8 @@ static format_error format_character(format_stream *stream,
 static format_error format_integer(format_stream *stream,
                                    const format_argument *argument,
                                    const parsed_spec *spec,
-                                   const format_locale_context *locale)
+                                   const format_locale_context *locale,
+                                   const format_options *options)
 {
     char reversed[sizeof(uintmax_t) * CHAR_BIT + 1];
     char body[sizeof(uintmax_t) * CHAR_BIT + 1];
@@ -893,7 +950,7 @@ static format_error format_integer(format_stream *stream,
     if (locale_mode)
         return emit_locale_numeric(stream, prefix, prefix_length,
                                     precision_zeros, body, digits,
-                                    "", 0, 0, locale, spec,
+                                    "", 0, 0, locale, options, spec,
                                     !spec->has_precision);
     return emit_integer_field(stream, prefix, prefix_length,
                               precision_zeros, body, digits, spec, base);
@@ -1059,7 +1116,8 @@ static int float_mantissa_is_zero(const char *text, size_t length)
 static format_error format_float(format_stream *stream,
                                  const format_argument *argument,
                                  const parsed_spec *spec,
-                                 const format_locale_context *locale)
+                                 const format_locale_context *locale,
+                                 const format_options *options)
 {
     char buffer[FORMAT_FLOAT_BUFFER_SIZE];
     char format_text[8];
@@ -1143,7 +1201,7 @@ static format_error format_float(format_stream *stream,
                 stream, body == buffer ? "" : prefix,
                 body == buffer ? 0 : 1, 0, body, integral_length,
                 body + integral_length, body_length - integral_length, 1,
-                locale, spec, 1);
+                locale, options, spec, 1);
     }
 
     if (spec->grouping != '\0') {
@@ -1204,13 +1262,13 @@ format_error en_em_format_one_argument_with_options(
         return format_character(stream, argument->value.character, &spec);
     case FORMAT_ARGUMENT_SIGNED_INTEGER:
     case FORMAT_ARGUMENT_UNSIGNED_INTEGER:
-        return format_integer(stream, argument, &spec, locale);
+        return format_integer(stream, argument, &spec, locale, &resolved_options);
     case FORMAT_ARGUMENT_FLOAT:
         if (spec.type != '\0' && spec.type != 'e' && spec.type != 'E' &&
             spec.type != 'f' && spec.type != 'F' && spec.type != 'g' &&
             spec.type != 'G' && spec.type != '%' && spec.type != 'n')
             return FORMAT_TYPE_MISMATCH;
-        return format_float(stream, argument, &spec, locale);
+        return format_float(stream, argument, &spec, locale, &resolved_options);
     case FORMAT_ARGUMENT_POINTER:
         return format_pointer(stream, argument, &spec);
     default:
