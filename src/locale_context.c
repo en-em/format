@@ -1,3 +1,8 @@
+/**
+ * @file locale_context.c
+ * @brief Capture and release locale-specific numeric formatting data.
+ */
+
 #include "locale_context.h"
 
 #include <locale.h>
