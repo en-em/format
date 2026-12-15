@@ -1,3 +1,8 @@
+/**
+ * @file float_locale.h
+ * @brief Private interface for locale-independent floating-point conversion.
+ */
+
 #ifndef FORMAT_FLOAT_LOCALE_H
 #define FORMAT_FLOAT_LOCALE_H
 
