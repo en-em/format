@@ -42,7 +42,7 @@ typedef enum format_argument_type {
 /**
  * @brief A tagged value supplied to the low-level formatter.
  *
- * The @ref type member selects the corresponding member of @c value.
+ * The @c type member selects the corresponding member of @c value.
  * Boolean values are represented as unsigned integers; there is no separate
  * boolean argument type. A character argument represents one byte, whereas
  * strings are represented by @ref sized_string and may contain multiple
@@ -69,7 +69,7 @@ typedef struct format_argument {
  * treated as an I/O error. The callback receives bytes as-is; it is
  * responsible for any destination-specific handling.
  *
- * @param data Opaque value supplied in @ref format_stream::data.
+ * @param data Opaque value supplied in @c data.
  * @param bytes First byte to write.
  * @param max_length Maximum number of bytes available to consume.
  * @return Number of bytes consumed, or @c SIZE_MAX on failure.
@@ -163,8 +163,8 @@ typedef format_error (*format_finish_character_fn)(
 /**
  * @brief Options controlling character-boundary handling.
  *
- * For FORMAT_ENCODING_CUSTOM, @ref next_character is required. Stateful
- * custom encodings should also provide @ref finish_character so each emitted
+ * For FORMAT_ENCODING_CUSTOM, @c next_character is required. Stateful
+ * custom encodings should also provide @c finish_character so each emitted
  * string can be returned to the initial shift state. The @p context pointer
  * is passed unchanged to both callbacks.
  */
