@@ -26,8 +26,17 @@ typedef struct format_locale_context {
 } format_locale_context;
 
 /** @internal Capture the current locale's numeric formatting data. */
+/**
+ * @brief Capture the current locale's numeric formatting conventions.
+ * @param context Context object to initialize.
+ * @return FORMAT_OK on success, or FORMAT_LOCALE_ERROR on failure.
+ */
 format_error format_locale_context_init(format_locale_context *context);
 /** @internal Release strings owned by a locale context. */
+/**
+ * @brief Release all storage owned by a locale context.
+ * @param context Context to destroy; NULL is accepted.
+ */
 void format_locale_context_destroy(format_locale_context *context);
 
 #endif
