@@ -33,11 +33,13 @@ typedef struct parsed_spec {
     size_t precision;
     char type;
 } parsed_spec;
+/** @brief Return whether a byte is an ASCII decimal digit. */
 
 static int is_digit(unsigned char c)
 {
     return c >= (unsigned char)'0' && c <= (unsigned char)'9';
 }
+/** @brief Check whether a presentation type is recognized by the formatter. */
 
 static int is_known_type(char type)
 {
@@ -50,6 +52,7 @@ static int is_known_type(char type)
         return 0;
     }
 }
+/** @brief Write every byte in a range, retrying after partial stream writes. A zero-length write or a callback error becomes FORMAT_IO_ERROR. */
 
 static format_error write_all(format_stream *stream, const char *bytes,
                               size_t length)
@@ -68,6 +71,7 @@ static format_error write_all(format_stream *stream, const char *bytes,
     }
     return FORMAT_OK;
 }
+/** @brief Parse a bounded decimal number from a format specification without reading beyond its end. */
 
 static format_error parse_number(sized_string spec, size_t *position,
                                  size_t *value)
@@ -88,14 +92,17 @@ static format_error parse_number(sized_string spec, size_t *position,
     *value = n;
     return FORMAT_OK;
 }
+/** @brief Validate and measure the next UTF-8 encoded character without decoding it to a wide character. */
 
 static format_error utf8_next_character(
     const char *bytes, size_t remaining, size_t *consumed);
+/** @brief Recognize the four supported alignment markers. */
 
 static int is_alignment_character(char ch)
 {
     return ch == '<' || ch == '>' || ch == '^' || ch == '=';
 }
+/** @brief Check whether an alignment marker follows the first character in a fill/alignment prefix. */
 
 static int has_alignment_after(const char *bytes, size_t length)
 {
@@ -106,6 +113,7 @@ static int has_alignment_after(const char *bytes, size_t length)
     }
     return 0;
 }
+/** @brief Determine the byte length of one explicit fill character under the selected encoding policy. */
 
 static format_error parse_fill_length(const format_options *options,
                                       const char *bytes, size_t remaining,
@@ -142,6 +150,7 @@ static format_error parse_fill_length(const format_options *options,
         return FORMAT_INVALID_SPEC;
     }
 }
+/** @brief Parse a format specification into its normalized flags, width, precision, fill, and presentation type. */
 
 static format_error parse_spec(sized_string spec, parsed_spec *out,
                                const format_options *options)
@@ -227,6 +236,7 @@ static format_error parse_spec(sized_string spec, parsed_spec *out,
         return FORMAT_INVALID_SPEC;
     return FORMAT_OK;
 }
+/** @brief Count the digits required to represent an unsigned value in the requested base. */
 
 static size_t unsigned_digits(uintmax_t value, unsigned int base,
                               int uppercase, char *buffer)
@@ -240,6 +250,7 @@ static size_t unsigned_digits(uintmax_t value, unsigned int base,
     } while (value != 0);
     return n;
 }
+/** @brief Emit a formatted field with its prefix, body, and alignment padding in the required order. */
 
 static format_error emit_field(format_stream *stream, const char *prefix,
                                size_t prefix_length, const char *body,
@@ -293,6 +304,7 @@ static format_error emit_field(format_stream *stream, const char *prefix,
     }
     return FORMAT_OK;
 }
+/** @brief Emit a multibyte fill character the requested number of times, batching writes where possible. */
 
 static format_error write_repeated(format_stream *stream, sized_string fill,
                                    size_t count)
@@ -327,6 +339,7 @@ static format_error write_repeated(format_stream *stream, sized_string fill,
     }
     return FORMAT_OK;
 }
+/** @brief Calculate the number of separators required for a digit sequence and grouping interval. */
 
 static size_t grouping_separators(size_t digit_count,
                                    unsigned int group_size)
@@ -335,6 +348,7 @@ static size_t grouping_separators(size_t digit_count,
                ? 0
                : (digit_count - 1) / group_size;
 }
+/** @brief Write ASCII digits with a fixed-size grouping interval. */
 
 static format_error write_grouped_digits(format_stream *stream,
                                          size_t leading_zeros,
@@ -372,6 +386,7 @@ static format_error write_grouped_digits(format_stream *stream,
     }
     return used == 0 ? FORMAT_OK : write_all(stream, buffer, used);
 }
+/** @brief Lay out an integer field, accounting for sign, base prefix, precision, grouping, zero padding, and alignment. */
 
 static format_error emit_integer_field(format_stream *stream,
                                        const char *prefix,
@@ -486,6 +501,7 @@ static format_error emit_integer_field(format_stream *stream,
         return error;
     return write_repeated(stream, fill, right);
 }
+/** @brief Determine whether a separator belongs before a digit at the specified position under the locale grouping pattern. */
 
 
 static int locale_group_boundary(const format_locale_context *locale,
@@ -525,6 +541,7 @@ static int locale_group_boundary(const format_locale_context *locale,
             return 0;
     }
 }
+/** @brief Count separators implied by the locale's grouping sequence. */
 
 static size_t locale_group_separator_count(
     const format_locale_context *locale, size_t digit_count)
@@ -539,6 +556,7 @@ static size_t locale_group_separator_count(
     }
     return count;
 }
+/** @brief Write digits while inserting locale-defined grouping separators. */
 
 static format_error write_locale_grouped_digits(
     format_stream *stream, const format_locale_context *locale,
@@ -575,10 +593,12 @@ static format_error write_locale_grouped_digits(
     }
     return used == 0 ? FORMAT_OK : write_all(stream, buffer, used);
 }
+/** @brief Count complete characters in a byte range using the configured boundary policy. */
 
 static format_error count_character_units(
     const format_options *options, const char *bytes, size_t length,
     size_t *units);
+/** @brief Emit a locale-aware numeric field, including localized separators and field-width padding. */
 
 static format_error emit_locale_numeric(
     format_stream *stream, const char *prefix, size_t prefix_length,
@@ -725,6 +745,7 @@ static format_error emit_locale_numeric(
         return error;
     return write_repeated(stream, fill, right);
 }
+/** @brief Determine whether the current locale codeset is UTF-8 for automatic string-boundary selection. */
 
 static int locale_uses_utf8(void)
 {
@@ -762,6 +783,7 @@ static int locale_uses_utf8(void)
     return strcmp(normalized, "UTF8") == 0;
 #endif
 }
+/** @brief Copy caller options or construct the default character-encoding options when none were supplied. */
 
 void format_options_resolve(const format_options *input,
                             format_options *resolved)
@@ -814,6 +836,7 @@ static format_error utf8_next_character(
     *consumed = length;
     return FORMAT_OK;
 }
+/** @brief Dispatch character-boundary measurement to byte, UTF-8, locale, or custom handling. */
 
 static format_error next_character_length(
     const format_options *options, const char *bytes, size_t remaining,
@@ -881,6 +904,7 @@ static format_error count_character_units(
     *units = count;
     return FORMAT_OK;
 }
+/** @brief Convert a wide character to its multibyte representation while preserving conversion-state error semantics. */
 
 static size_t format_wcrtomb(
     char buffer[MB_LEN_MAX], wchar_t character, mbstate_t *state)
@@ -894,6 +918,7 @@ static size_t format_wcrtomb(
     return wcrtomb(buffer, character, state);
 #endif
 }
+/** @brief Prepare the shift-reset sequence required after emitting a stateful multibyte string. */
 
 static format_error prepare_character_reset(
     const format_options *options, mbstate_t *state,
@@ -922,6 +947,7 @@ static format_error prepare_character_reset(
 
     return FORMAT_OK;
 }
+/** @brief Format a sized string with character-aware precision, alignment, fill, and any required encoding reset sequence. */
 
 static format_error format_string(format_stream *stream, sized_string value,
                                   const parsed_spec *spec,
@@ -1007,6 +1033,7 @@ static format_error format_string(format_stream *stream, sized_string value,
     }
     return write_repeated(stream, spec->fill, right);
 }
+/** @brief Format a single-byte character argument using the parsed field specification. */
 
 static format_error format_character(format_stream *stream,
                                      unsigned char character,
@@ -1021,6 +1048,7 @@ static format_error format_character(format_stream *stream,
         return FORMAT_TYPE_MISMATCH;
     return emit_field(stream, "", 0, &body, 1, spec, 0);
 }
+/** @brief Convert and format a signed or unsigned integer according to the selected presentation and field options. */
 
 static format_error format_integer(format_stream *stream,
                                    const format_argument *argument,
@@ -1115,6 +1143,7 @@ static format_error format_integer(format_stream *stream,
     return emit_integer_field(stream, prefix, prefix_length,
                               precision_zeros, body, digits, spec, base);
 }
+/** @brief Format an object pointer using the library's hexadecimal pointer representation. */
 
 static format_error format_pointer(format_stream *stream,
                                    const format_argument *argument,
@@ -1149,6 +1178,7 @@ static format_error format_pointer(format_stream *stream,
     return FORMAT_RANGE_ERROR;
 #endif
 }
+/** @brief Insert grouping separators into the integral portion of a converted floating-point representation and emit the field. */
 
 static format_error emit_grouped_float(format_stream *stream,
                                          const char *prefix,
@@ -1256,6 +1286,7 @@ static format_error emit_grouped_float(format_stream *stream,
 }
 
 #define FORMAT_FLOAT_BUFFER_SIZE 8192
+/** @brief Check whether the significant digits of a converted floating-point value are all zero. */
 
 static int float_mantissa_is_zero(const char *text, size_t length)
 {
@@ -1273,6 +1304,7 @@ static int float_mantissa_is_zero(const char *text, size_t length)
     }
     return saw_digit;
 }
+/** @brief Convert and format a floating-point argument, applying precision, presentation, sign, grouping, and field layout. */
 
 static format_error format_float(format_stream *stream,
                                  const format_argument *argument,
@@ -1382,6 +1414,7 @@ static format_error format_float(format_stream *stream,
     return emit_field(stream, body == buffer ? "" : prefix,
                       body == buffer ? 0 : 1, body, body_length, spec, 1);
 }
+/** @brief Format one tagged argument using an explicit locale context and character-encoding options. */
 
 format_error en_em_format_one_argument_with_options(
     format_stream *stream, sized_string format_spec,
@@ -1436,6 +1469,7 @@ format_error en_em_format_one_argument_with_options(
         return FORMAT_TYPE_MISMATCH;
     }
 }
+/** @brief Format one tagged argument using a supplied locale snapshot and default character-encoding options. */
 
 format_error en_em_format_one_argument_with_locale(
     format_stream *stream, sized_string format_spec,
@@ -1444,6 +1478,7 @@ format_error en_em_format_one_argument_with_locale(
     return en_em_format_one_argument_with_options(stream, format_spec,
                                                    argument, locale, NULL);
 }
+/** @brief Format one tagged argument using the default locale snapshot and encoding options. */
 
 format_error en_em_format_one_argument(format_stream *stream,
                                        sized_string format_spec,
