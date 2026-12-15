@@ -3,7 +3,7 @@
  * @brief Core types and character-encoding callbacks for the format library.
  *
  * This header defines the low-level data structures used by the formatter.
- * The higher-level output macros are declared in @ref print.h.
+ * The higher-level output macros are declared in @c format/print.h.
  */
 
 #ifndef FORMAT_FORMAT_H
@@ -42,7 +42,7 @@ typedef enum format_argument_type {
 /**
  * @brief A tagged value supplied to the low-level formatter.
  *
- * The @ref type member selects the corresponding member of @ref value.
+ * The @ref type member selects the corresponding member of @c value.
  * Boolean values are represented as unsigned integers; there is no separate
  * boolean argument type. A character argument represents one byte, whereas
  * strings are represented by @ref sized_string and may contain multiple
