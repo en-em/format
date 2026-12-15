@@ -75,36 +75,13 @@ static inline format_argument format_arg_uchar(unsigned char v)
         return a; \
     }
 /**
- * @fn format_argument format_arg_short(short v)
- * @brief Convert an short integer to a signed-integer argument.
- */
-/**
- * @fn format_argument format_arg_ushort(unsigned short v)
- * @brief Convert an unsigned short integer to a unsigned-integer argument.
- */
-/**
- * @fn format_argument format_arg_int(int v)
- * @brief Convert an int to a signed-integer argument.
- */
-/**
- * @fn format_argument format_arg_uint(unsigned int v)
- * @brief Convert an unsigned int to a unsigned-integer argument.
- */
-/**
- * @fn format_argument format_arg_long(long v)
- * @brief Convert an long integer to a signed-integer argument.
- */
-/**
- * @fn format_argument format_arg_ulong(unsigned long v)
- * @brief Convert an unsigned long integer to a unsigned-integer argument.
- */
-/**
- * @fn format_argument format_arg_llong(long long v)
- * @brief Convert an long long integer to a signed-integer argument.
- */
-/**
- * @fn format_argument format_arg_ullong(unsigned long long v)
- * @brief Convert an unsigned long long integer to a unsigned-integer argument.
+ * @brief Instantiate constructors for the standard signed and unsigned integer types.
+ *
+ * The following invocations generate the static inline functions
+ * @c format_arg_short, @c format_arg_ushort, @c format_arg_int,
+ * @c format_arg_uint, @c format_arg_long, @c format_arg_ulong,
+ * @c format_arg_llong, and @c format_arg_ullong. Each stores its value in the
+ * corresponding widest integer member of @ref format_argument.
  */
 FORMAT_ARG_SIGNED(format_arg_short, short)
 FORMAT_ARG_UNSIGNED(format_arg_ushort, unsigned short)
