@@ -53,15 +53,38 @@ int fmt_streamprintf_options_internal(format_stream *, const char *, size_t, con
 #ifdef __cplusplus
 }
 #endif
-/* The selector accepts the format string and up to 64 format arguments.
- * An options pointer may precede the format string.
+/**
+ * @brief Select the generated wrapper matching the number of macro arguments.
+ *
+ * @def FORMAT_DETAIL_SELECT
+ *
+ * The public macros append a descending list of wrapper names. The selector
+ * chooses the wrapper corresponding to the supplied argument count.
  */
 #define FORMAT_DETAIL_SELECT(_1,_2,_3,_4,_5,_6,_7,_8,_9,_10,_11,_12,_13,_14,_15,_16,_17,_18,_19,_20,_21,_22,_23,_24,_25,_26,_27,_28,_29,_30,_31,_32,_33,_34,_35,_36,_37,_38,_39,_40,_41,_42,_43,_44,_45,_46,_47,_48,_49,_50,_51,_52,_53,_54,_55,_56,_57,_58,_59,_60,_61,_62,_63,_64,_65,_66,NAME,...) NAME
+/**
+ * @brief Detect whether the first variadic argument is a format_options pointer.
+ * @def FORMAT_DETAIL_OPTIONS
+ */
 #define FORMAT_DETAIL_OPTIONS(value) \
     _Generic((value), \
         format_options *: 1, \
         const format_options *: 1, \
         default: 0)
+/**
+ * @name Generated output-dispatch wrappers
+ * @brief Arity-specific wrappers used by the four public output macros.
+ *
+ * Each family converts its trailing values with FORMAT_ARG and passes the
+ * resulting compound-literal array and argument count to the corresponding
+ * dispatch function. The numeric suffix is the number of variadic arguments
+ * after the destination parameters; the family supports zero through 64
+ * formatting arguments, with an extra selector slot for optional options.
+ *
+ * These macros are implementation details. Applications should use the
+ * public fmt_printf, fmt_fprintf, fmt_snprintf, and fmt_streamprintf macros.
+ * @{
+ */
 #define FORMAT_DETAIL_P_1(first) fmt_printf_dispatch(FORMAT_DETAIL_OPTIONS(first), first, 0, (const format_argument *)0)
 #define FORMAT_DETAIL_F_1(file, first) fmt_fprintf_dispatch(file, FORMAT_DETAIL_OPTIONS(first), first, 0, (const format_argument *)0)
 #define FORMAT_DETAIL_S_1(buffer, max_length, first) fmt_snprintf_dispatch(buffer, max_length, FORMAT_DETAIL_OPTIONS(first), first, 0, (const format_argument *)0)
@@ -326,6 +349,15 @@ int fmt_streamprintf_options_internal(format_stream *, const char *, size_t, con
 #define FORMAT_DETAIL_F_66(file, first, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65) fmt_fprintf_dispatch(file, FORMAT_DETAIL_OPTIONS(first), first, 65, (const format_argument[]){FORMAT_ARG(a1),FORMAT_ARG(a2),FORMAT_ARG(a3),FORMAT_ARG(a4),FORMAT_ARG(a5),FORMAT_ARG(a6),FORMAT_ARG(a7),FORMAT_ARG(a8),FORMAT_ARG(a9),FORMAT_ARG(a10),FORMAT_ARG(a11),FORMAT_ARG(a12),FORMAT_ARG(a13),FORMAT_ARG(a14),FORMAT_ARG(a15),FORMAT_ARG(a16),FORMAT_ARG(a17),FORMAT_ARG(a18),FORMAT_ARG(a19),FORMAT_ARG(a20),FORMAT_ARG(a21),FORMAT_ARG(a22),FORMAT_ARG(a23),FORMAT_ARG(a24),FORMAT_ARG(a25),FORMAT_ARG(a26),FORMAT_ARG(a27),FORMAT_ARG(a28),FORMAT_ARG(a29),FORMAT_ARG(a30),FORMAT_ARG(a31),FORMAT_ARG(a32),FORMAT_ARG(a33),FORMAT_ARG(a34),FORMAT_ARG(a35),FORMAT_ARG(a36),FORMAT_ARG(a37),FORMAT_ARG(a38),FORMAT_ARG(a39),FORMAT_ARG(a40),FORMAT_ARG(a41),FORMAT_ARG(a42),FORMAT_ARG(a43),FORMAT_ARG(a44),FORMAT_ARG(a45),FORMAT_ARG(a46),FORMAT_ARG(a47),FORMAT_ARG(a48),FORMAT_ARG(a49),FORMAT_ARG(a50),FORMAT_ARG(a51),FORMAT_ARG(a52),FORMAT_ARG(a53),FORMAT_ARG(a54),FORMAT_ARG(a55),FORMAT_ARG(a56),FORMAT_ARG(a57),FORMAT_ARG(a58),FORMAT_ARG(a59),FORMAT_ARG(a60),FORMAT_ARG(a61),FORMAT_ARG(a62),FORMAT_ARG(a63),FORMAT_ARG(a64),FORMAT_ARG(a65)})
 #define FORMAT_DETAIL_S_66(buffer, max_length, first, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65) fmt_snprintf_dispatch(buffer, max_length, FORMAT_DETAIL_OPTIONS(first), first, 65, (const format_argument[]){FORMAT_ARG(a1),FORMAT_ARG(a2),FORMAT_ARG(a3),FORMAT_ARG(a4),FORMAT_ARG(a5),FORMAT_ARG(a6),FORMAT_ARG(a7),FORMAT_ARG(a8),FORMAT_ARG(a9),FORMAT_ARG(a10),FORMAT_ARG(a11),FORMAT_ARG(a12),FORMAT_ARG(a13),FORMAT_ARG(a14),FORMAT_ARG(a15),FORMAT_ARG(a16),FORMAT_ARG(a17),FORMAT_ARG(a18),FORMAT_ARG(a19),FORMAT_ARG(a20),FORMAT_ARG(a21),FORMAT_ARG(a22),FORMAT_ARG(a23),FORMAT_ARG(a24),FORMAT_ARG(a25),FORMAT_ARG(a26),FORMAT_ARG(a27),FORMAT_ARG(a28),FORMAT_ARG(a29),FORMAT_ARG(a30),FORMAT_ARG(a31),FORMAT_ARG(a32),FORMAT_ARG(a33),FORMAT_ARG(a34),FORMAT_ARG(a35),FORMAT_ARG(a36),FORMAT_ARG(a37),FORMAT_ARG(a38),FORMAT_ARG(a39),FORMAT_ARG(a40),FORMAT_ARG(a41),FORMAT_ARG(a42),FORMAT_ARG(a43),FORMAT_ARG(a44),FORMAT_ARG(a45),FORMAT_ARG(a46),FORMAT_ARG(a47),FORMAT_ARG(a48),FORMAT_ARG(a49),FORMAT_ARG(a50),FORMAT_ARG(a51),FORMAT_ARG(a52),FORMAT_ARG(a53),FORMAT_ARG(a54),FORMAT_ARG(a55),FORMAT_ARG(a56),FORMAT_ARG(a57),FORMAT_ARG(a58),FORMAT_ARG(a59),FORMAT_ARG(a60),FORMAT_ARG(a61),FORMAT_ARG(a62),FORMAT_ARG(a63),FORMAT_ARG(a64),FORMAT_ARG(a65)})
 #define FORMAT_DETAIL_T_66(stream, first, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65) fmt_streamprintf_dispatch(stream, FORMAT_DETAIL_OPTIONS(first), first, 65, (const format_argument[]){FORMAT_ARG(a1),FORMAT_ARG(a2),FORMAT_ARG(a3),FORMAT_ARG(a4),FORMAT_ARG(a5),FORMAT_ARG(a6),FORMAT_ARG(a7),FORMAT_ARG(a8),FORMAT_ARG(a9),FORMAT_ARG(a10),FORMAT_ARG(a11),FORMAT_ARG(a12),FORMAT_ARG(a13),FORMAT_ARG(a14),FORMAT_ARG(a15),FORMAT_ARG(a16),FORMAT_ARG(a17),FORMAT_ARG(a18),FORMAT_ARG(a19),FORMAT_ARG(a20),FORMAT_ARG(a21),FORMAT_ARG(a22),FORMAT_ARG(a23),FORMAT_ARG(a24),FORMAT_ARG(a25),FORMAT_ARG(a26),FORMAT_ARG(a27),FORMAT_ARG(a28),FORMAT_ARG(a29),FORMAT_ARG(a30),FORMAT_ARG(a31),FORMAT_ARG(a32),FORMAT_ARG(a33),FORMAT_ARG(a34),FORMAT_ARG(a35),FORMAT_ARG(a36),FORMAT_ARG(a37),FORMAT_ARG(a38),FORMAT_ARG(a39),FORMAT_ARG(a40),FORMAT_ARG(a41),FORMAT_ARG(a42),FORMAT_ARG(a43),FORMAT_ARG(a44),FORMAT_ARG(a45),FORMAT_ARG(a46),FORMAT_ARG(a47),FORMAT_ARG(a48),FORMAT_ARG(a49),FORMAT_ARG(a50),FORMAT_ARG(a51),FORMAT_ARG(a52),FORMAT_ARG(a53),FORMAT_ARG(a54),FORMAT_ARG(a55),FORMAT_ARG(a56),FORMAT_ARG(a57),FORMAT_ARG(a58),FORMAT_ARG(a59),FORMAT_ARG(a60),FORMAT_ARG(a61),FORMAT_ARG(a62),FORMAT_ARG(a63),FORMAT_ARG(a64),FORMAT_ARG(a65)})
+/**
+ * @brief Write formatted output to standard output.
+ *
+ * Accepts a format string followed by up to 64 arguments, or a
+ * @c format_options pointer, format string, and up to 64 arguments.
+ * Returns the number of bytes written, or the negated @ref format_error.
+ */
+/** @} */ /* end of generated output-dispatch wrappers */
+
 /**
  * @brief Write formatted output to standard output.
  *
