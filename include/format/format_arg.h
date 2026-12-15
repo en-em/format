@@ -1,3 +1,8 @@
+/**
+ * @file format_arg.h
+ * @brief C11 helpers for converting values to format_argument.
+ */
+
 #ifndef FORMAT_FORMAT_ARG_H
 #define FORMAT_FORMAT_ARG_H
 
@@ -11,8 +16,17 @@
 #include "format.h"
 #include <string.h>
 
-typedef struct format_char_value { unsigned char value; } format_char_value;
+/**
+ * @brief Wrapper used to distinguish an explicit character from an integer.
+ *
+ * Use @ref FORMAT_CHAR to construct this value. It is useful because ordinary
+ * character literals in C have type @c int.
+ */
+typedef struct format_char_value {
+    unsigned char value; /**< Character byte. */
+} format_char_value;
 
+/** Convert an explicit character wrapper to a format argument. */
 static inline format_argument format_arg_char(format_char_value v)
 {
     format_argument a = {0};
@@ -20,6 +34,7 @@ static inline format_argument format_arg_char(format_char_value v)
     a.value.character = v.value;
     return a;
 }
+/** Convert a plain @c char to a character argument. */
 static inline format_argument format_arg_character(char v)
 {
     format_argument a = {0};
@@ -27,6 +42,7 @@ static inline format_argument format_arg_character(char v)
     a.value.character = (unsigned char)v;
     return a;
 }
+/** Convert a signed char to a signed-integer argument. */
 static inline format_argument format_arg_schar(signed char v)
 {
     format_argument a = {0};
@@ -34,6 +50,7 @@ static inline format_argument format_arg_schar(signed char v)
     a.value.signed_integer = v;
     return a;
 }
+/** Convert an unsigned char to an unsigned-integer argument. */
 static inline format_argument format_arg_uchar(unsigned char v)
 {
     format_argument a = {0};
@@ -41,6 +58,7 @@ static inline format_argument format_arg_uchar(unsigned char v)
     a.value.unsigned_integer = v;
     return a;
 }
+/** @internal Define a constructor for a signed integer type. */
 #define FORMAT_ARG_SIGNED(name, ctype) \
     static inline format_argument name(ctype v) { \
         format_argument a = {0}; \
@@ -48,6 +66,7 @@ static inline format_argument format_arg_uchar(unsigned char v)
         a.value.signed_integer = (intmax_t)v; \
         return a; \
     }
+/** @internal Define a constructor for an unsigned integer type. */
 #define FORMAT_ARG_UNSIGNED(name, ctype) \
     static inline format_argument name(ctype v) { \
         format_argument a = {0}; \
@@ -55,6 +74,15 @@ static inline format_argument format_arg_uchar(unsigned char v)
         a.value.unsigned_integer = (uintmax_t)v; \
         return a; \
     }
+/**
+ * @brief Instantiate constructors for the standard signed and unsigned integer types.
+ *
+ * The following invocations generate the static inline functions
+ * @c format_arg_short, @c format_arg_ushort, @c format_arg_int,
+ * @c format_arg_uint, @c format_arg_long, @c format_arg_ulong,
+ * @c format_arg_llong, and @c format_arg_ullong. Each stores its value in the
+ * corresponding widest integer member of @ref format_argument.
+ */
 FORMAT_ARG_SIGNED(format_arg_short, short)
 FORMAT_ARG_UNSIGNED(format_arg_ushort, unsigned short)
 FORMAT_ARG_SIGNED(format_arg_int, int)
@@ -66,6 +94,7 @@ FORMAT_ARG_UNSIGNED(format_arg_ullong, unsigned long long)
 #undef FORMAT_ARG_SIGNED
 #undef FORMAT_ARG_UNSIGNED
 
+/** Convert a boolean to an unsigned integer argument (zero or one). */
 static inline format_argument format_arg_bool(_Bool v)
 {
     format_argument a = {0};
@@ -73,6 +102,7 @@ static inline format_argument format_arg_bool(_Bool v)
     a.value.unsigned_integer = v ? 1u : 0u;
     return a;
 }
+/** Convert a float to a floating-point argument. */
 static inline format_argument format_arg_float(float v)
 {
     format_argument a = {0};
@@ -80,6 +110,7 @@ static inline format_argument format_arg_float(float v)
     a.value.floating = (long double)v;
     return a;
 }
+/** Convert a double to a floating-point argument. */
 static inline format_argument format_arg_double(double v)
 {
     format_argument a = {0};
@@ -87,6 +118,7 @@ static inline format_argument format_arg_double(double v)
     a.value.floating = (long double)v;
     return a;
 }
+/** Convert a long double to a floating-point argument. */
 static inline format_argument format_arg_ldouble(long double v)
 {
     format_argument a = {0};
@@ -94,6 +126,7 @@ static inline format_argument format_arg_ldouble(long double v)
     a.value.floating = v;
     return a;
 }
+/** Convert a sized byte range to a string argument. */
 static inline format_argument format_arg_sized_string(sized_string v)
 {
     format_argument a = {0};
@@ -101,6 +134,7 @@ static inline format_argument format_arg_sized_string(sized_string v)
     a.value.string = v;
     return a;
 }
+/** Convert a NUL-terminated C string to a string argument. */
 static inline format_argument format_arg_cstring(const char *v)
 {
     format_argument a = {0};
@@ -109,6 +143,7 @@ static inline format_argument format_arg_cstring(const char *v)
     a.value.string.end = v == NULL ? NULL : v + strlen(v);
     return a;
 }
+/** Convert an object pointer to a pointer argument. */
 static inline format_argument format_arg_pointer(void *v)
 {
     format_argument a = {0};
@@ -116,6 +151,7 @@ static inline format_argument format_arg_pointer(void *v)
     a.value.pointer = v;
     return a;
 }
+/** Convert a pointer-to-const object to a pointer argument. */
 static inline format_argument format_arg_const_pointer(const void *v)
 {
     format_argument a = {0};
@@ -124,6 +160,7 @@ static inline format_argument format_arg_const_pointer(const void *v)
     return a;
 }
 
+/** Construct the wrapper used by @ref FORMAT_CHAR. */
 static inline format_char_value format_char_make(unsigned int value)
 {
     format_char_value result;
@@ -131,10 +168,26 @@ static inline format_char_value format_char_make(unsigned int value)
     return result;
 }
 
+/**
+ * @brief Mark an integer expression as a character argument.
+ *
+ * The expression is converted to unsigned char. This macro is intended for
+ * character literals, whose type in C is int.
+ */
 #define FORMAT_CHAR(arg) format_char_make((unsigned int)(arg))
 
 /* _Generic does not evaluate its controlling expression. The selected
  * function call evaluates value once.
+ */
+/**
+ * @brief Convert a supported C value to a @ref format_argument.
+ *
+ * Dispatch is selected by the unevaluated controlling expression of
+ * @c _Generic; the selected constructor evaluates @p arg exactly once.
+ * Supported types are the fundamental integer and floating types,
+ * @c sized_string, character pointers, and object pointers. Use
+ * @ref FORMAT_CHAR for an integer expression that should be treated as a
+ * character. Typedefs are accepted when compatible with a listed type.
  */
 #define FORMAT_ARG(arg) \
     ((format_argument){ \

@@ -1,3 +1,8 @@
+/**
+ * @file print.c
+ * @brief Replacement-field interpolation and public output backends.
+ */
+
 #include "format/print.h"
 #include "internal.h"
 #include <limits.h>
@@ -8,6 +13,7 @@ typedef struct counting_stream {
     size_t count;
     int range_error;
 } counting_stream;
+/** @brief Count bytes accepted by an underlying stream while forwarding the write request. */
 
 static size_t counting_write(void *data, const char *bytes, size_t length)
 {
@@ -22,6 +28,7 @@ static size_t counting_write(void *data, const char *bytes, size_t length)
     c->count += n;
     return n;
 }
+/** @brief Format one argument and report the number of output bytes, including partial output on failure. */
 
 format_error format_counted(format_stream *stream, sized_string spec,
                             const format_argument *argument, size_t *written)
@@ -42,6 +49,7 @@ format_error format_counted(format_stream *stream, sized_string spec,
     *written = c.count;
     return c.range_error ? FORMAT_RANGE_ERROR : e;
 }
+/** @brief Write a literal byte range through the stream abstraction. */
 
 static format_error emit(format_stream *s, const char *p, size_t n)
 {
@@ -54,6 +62,7 @@ static format_error emit(format_stream *s, const char *p, size_t n)
     }
     return FORMAT_OK;
 }
+/** @brief Scan a replacement-field format string, resolve positional arguments, and emit literal and formatted fields using the supplied options. */
 
 format_error fmt_print_interpolate_with_options(
     format_stream *stream, const char *text, size_t argc,
@@ -151,6 +160,7 @@ format_error fmt_print_interpolate_with_options(
     *written = c.count;
     return c.range_error ? FORMAT_RANGE_ERROR : e;
 }
+/** @brief Interpolate replacement fields using the default formatting options. */
 
 format_error fmt_print_interpolate(format_stream *stream, const char *text,
                                    size_t argc, const format_argument *argv,
@@ -161,6 +171,7 @@ format_error fmt_print_interpolate(format_stream *stream, const char *text,
 }
 
 typedef struct file_sink { FILE *file; } file_sink;
+/** @brief Adapt fwrite to the format_stream callback contract. */
 static size_t file_write(void *data, const char *p, size_t n)
 {
     file_sink *s = (file_sink *)data;
@@ -169,6 +180,7 @@ static size_t file_write(void *data, const char *p, size_t n)
 }
 
 typedef struct buffer_sink { char *p; size_t cap, copied; } buffer_sink;
+/** @brief Adapt a bounded destination buffer to the format_stream callback contract while preserving snprintf-style counting. */
 static size_t buffer_write(void *data, const char *p, size_t n)
 {
     buffer_sink *s = (buffer_sink *)data;
@@ -177,6 +189,7 @@ static size_t buffer_write(void *data, const char *p, size_t n)
     if (copy) { memcpy(s->p + s->copied, p, copy); s->copied += copy; }
     return n; /* snprintf: logically consume even bytes not stored */
 }
+/** @brief Validate and execute a complete formatted-output request against a destination stream. */
 
 static int run(format_stream *s, const char *text, size_t argc,
                const format_argument *argv, const format_options *options)
@@ -186,6 +199,7 @@ static int run(format_stream *s, const char *text, size_t argc,
         s, text, argc, argv, options, &n);
     return e == FORMAT_OK ? (int)n : -(int)e;
 }
+/** @brief Write formatted output to a caller-provided stream using already-converted arguments. */
 
 int fmt_streamprintf_internal(format_stream *s, const char *text,
                               size_t argc, const format_argument *argv)
@@ -193,6 +207,7 @@ int fmt_streamprintf_internal(format_stream *s, const char *text,
     if (!s || !s->write) return -(int)FORMAT_IO_ERROR;
     return run(s, text, argc, argv, NULL);
 }
+/** @brief Write formatted output to a FILE stream using already-converted arguments. */
 int fmt_fprintf_internal(FILE *f, const char *text, size_t argc,
                          const format_argument *argv)
 {
@@ -201,9 +216,11 @@ int fmt_fprintf_internal(FILE *f, const char *text, size_t argc,
     sink.file = f; s.data = &sink; s.write = file_write;
     return run(&s, text, argc, argv, NULL);
 }
+/** @brief Write formatted output to standard output using already-converted arguments. */
 int fmt_printf_internal(const char *text, size_t argc,
                         const format_argument *argv)
 { return fmt_fprintf_internal(stdout, text, argc, argv); }
+/** @brief Format into a bounded buffer using already-converted arguments. */
 
 int fmt_snprintf_internal(char *buffer, size_t cap, const char *text,
                           size_t argc, const format_argument *argv)
@@ -222,6 +239,7 @@ int fmt_snprintf_internal(char *buffer, size_t cap, const char *text,
 /* The public macros pack the arguments following their first parameter.
  * In options form, the first packed item is the format string.
  */
+/** @brief Classify the first macro argument as either format_options or a format string and expose the remaining argument array. */
 static int unpack_dispatch_arguments(int has_options, const void *first,
                                      size_t packed_count,
                                      const format_argument *packed,
@@ -251,6 +269,7 @@ static int unpack_dispatch_arguments(int has_options, const void *first,
         return -(int)FORMAT_RANGE_ERROR;
     return 0;
 }
+/** @brief Dispatch macro arguments to the stdout implementation, with or without explicit format options. */
 
 int fmt_printf_dispatch(int has_options, const void *first,
                         size_t packed_count, const format_argument *packed)
@@ -265,6 +284,7 @@ int fmt_printf_dispatch(int has_options, const void *first,
     return error != 0 ? error : fmt_fprintf_options_internal(
         stdout, text, argc, argv, options);
 }
+/** @brief Dispatch macro arguments to the FILE implementation, with or without explicit format options. */
 
 int fmt_fprintf_dispatch(FILE *file, int has_options, const void *first,
                          size_t packed_count, const format_argument *packed)
@@ -279,6 +299,7 @@ int fmt_fprintf_dispatch(FILE *file, int has_options, const void *first,
     return error != 0 ? error : fmt_fprintf_options_internal(
         file, text, argc, argv, options);
 }
+/** @brief Dispatch macro arguments to the bounded-buffer implementation, with or without explicit format options. */
 
 int fmt_snprintf_dispatch(char *buffer, size_t capacity, int has_options,
                           const void *first, size_t packed_count,
@@ -294,6 +315,7 @@ int fmt_snprintf_dispatch(char *buffer, size_t capacity, int has_options,
     return error != 0 ? error : fmt_snprintf_options_internal(
         buffer, capacity, text, argc, argv, options);
 }
+/** @brief Dispatch macro arguments to the caller-stream implementation, with or without explicit format options. */
 
 int fmt_streamprintf_dispatch(format_stream *stream, int has_options,
                               const void *first, size_t packed_count,
@@ -309,6 +331,7 @@ int fmt_streamprintf_dispatch(format_stream *stream, int has_options,
     return error != 0 ? error : fmt_streamprintf_options_internal(
         stream, text, argc, argv, options);
 }
+/** @brief Write formatted output to a FILE stream with explicit character-encoding options. */
 
 int fmt_fprintf_options_internal(FILE *file, const char *text, size_t argc,
                                  const format_argument *argv,
@@ -323,6 +346,7 @@ int fmt_fprintf_options_internal(FILE *file, const char *text, size_t argc,
     stream.write = file_write;
     return run(&stream, text, argc, argv, options);
 }
+/** @brief Format into a bounded buffer with explicit character-encoding options. */
 
 int fmt_snprintf_options_internal(char *buffer, size_t capacity,
                                   const char *text, size_t argc,
@@ -346,6 +370,7 @@ int fmt_snprintf_options_internal(char *buffer, size_t capacity,
         buffer[sink.copied] = '\0';
     return result;
 }
+/** @brief Write formatted output to a caller-provided stream with explicit character-encoding options. */
 
 int fmt_streamprintf_options_internal(format_stream *stream, const char *text,
                                       size_t argc,

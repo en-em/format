@@ -104,3 +104,22 @@ if(FORMAT_BUILD_TESTS)
     set_tests_properties(format_public_api format_core format_package_install
         format_basic_example PROPERTIES TIMEOUT 60)
 endif()
+
+# Documentation is generated only by the explicit format_docs target.
+# Doxygen is optional for normal builds and is required only to run that target.
+find_package(Doxygen QUIET)
+if(DOXYGEN_FOUND)
+    configure_file(
+        ${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile.in
+        ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile
+        @ONLY
+    )
+    add_custom_target(format_docs
+        COMMAND ${DOXYGEN_EXECUTABLE} ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        COMMENT "Generating API documentation with Doxygen"
+        VERBATIM
+    )
+else()
+    message(STATUS "Doxygen not found; the format_docs target is unavailable")
+endif()

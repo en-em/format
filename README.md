@@ -24,6 +24,19 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+## API reference
+
+Doxygen is optional and is not required for the normal build. After installing
+Doxygen, configure the project and build the dedicated documentation target:
+
+```sh
+cmake -S . -B build
+cmake --build build --target format_docs
+```
+
+The generated HTML reference is available at
+`build/doxygen/html/index.html`.
+
 ## Quick example
 
 Include `format/print.h`. The public macros convert ordinary C arguments

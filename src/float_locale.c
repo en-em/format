@@ -1,3 +1,8 @@
+/**
+ * @file float_locale.c
+ * @brief Platform-specific locale-independent floating-point conversion.
+ */
+
 #if !defined(_WIN32) && !defined(_XOPEN_SOURCE)
 #define _XOPEN_SOURCE 700
 #endif
@@ -29,6 +34,7 @@ static BOOL CALLBACK initialize_c_numeric_locale(
     c_numeric_locale = _create_locale(LC_NUMERIC, "C");
     return TRUE;
 }
+/** @brief Format a floating-point value with snprintf under the C numeric locale, independent of the process locale. */
 
 int format_snprintf_c_locale(
     char *buffer,
@@ -52,6 +58,7 @@ int format_snprintf_c_locale(
 
 static locale_t c_numeric_locale;
 static atomic_int locale_state;
+/** @brief Initialize and cache the platform's C numeric locale object for locale-independent conversion. */
 
 static int ensure_c_numeric_locale(void)
 {
