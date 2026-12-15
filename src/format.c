@@ -1,3 +1,8 @@
+/**
+ * @file format.c
+ * @brief Low-level parsing, conversion, and field emission for the formatter.
+ */
+
 #include "internal.h"
 #include "float_locale.h"
 #include "locale_context.h"
