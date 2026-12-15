@@ -19,6 +19,7 @@ static char *copy_locale_string(const char *value)
         memcpy(copy, value, length + 1);
     return copy;
 }
+/** @brief Capture the current locale's grouping pattern and numeric separators into an owned context. */
 
 format_error format_locale_context_init(format_locale_context *context)
 {
@@ -53,6 +54,7 @@ format_error format_locale_context_init(format_locale_context *context)
     context->decimal_point_length = strlen(context->decimal_point);
     return FORMAT_OK;
 }
+/** @brief Release the strings owned by a locale context and reset its members. */
 
 void format_locale_context_destroy(format_locale_context *context)
 {
