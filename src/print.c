@@ -1,3 +1,8 @@
+/**
+ * @file print.c
+ * @brief Replacement-field interpolation and public output backends.
+ */
+
 #include "format/print.h"
 #include "internal.h"
 #include <limits.h>
