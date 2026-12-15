@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+/** @brief Copy a locale string into storage owned by the locale context. */
 static char *copy_locale_string(const char *value)
 {
     size_t length;
