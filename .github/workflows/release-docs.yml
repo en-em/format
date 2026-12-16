@@ -1,0 +1,41 @@
+name: Release documentation
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  documentation:
+    name: Build and attach Doxygen documentation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+
+      - name: Install Doxygen
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes doxygen
+
+      - name: Configure
+        run: cmake -S . -B build -DFORMAT_BUILD_TESTS=OFF
+
+      - name: Generate documentation
+        run: cmake --build build --target format_docs --parallel
+
+      - name: Package HTML documentation
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          archive="format-${RELEASE_TAG}-documentation.zip"
+          cd build/doxygen/html
+          zip -r "${GITHUB_WORKSPACE}/${archive}" .
+
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "${RELEASE_TAG}" "format-${RELEASE_TAG}-documentation.zip" --clobber
