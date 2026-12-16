@@ -1365,7 +1365,7 @@ static format_error prepare_float_parts(
 
     if (spec->type == '%') {
         size_t offset = (size_t)(body - buffer);
-        if (offset > capacity || body_length >= capacity - offset)
+        if (offset >= capacity || body_length >= capacity - offset - 1)
             return FORMAT_RANGE_ERROR;
         buffer[offset + body_length] = '%';
         ++body_length;
