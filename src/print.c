@@ -62,8 +62,100 @@ static format_error emit(format_stream *s, const char *p, size_t n)
     }
     return FORMAT_OK;
 }
-/** @brief Scan a replacement-field format string, resolve positional arguments, and emit literal and formatted fields using the supplied options. */
+/**
+ * @brief Selects how replacement fields address the argument array.
+ */
+typedef enum indexing_mode {
+    INDEXING_UNSET,
+    INDEXING_AUTOMATIC,
+    INDEXING_EXPLICIT
+} indexing_mode;
 
+/**
+ * @brief Parsed replacement-field data ready for argument formatting.
+ */
+typedef struct replacement_field {
+    size_t argument_index;
+    sized_string format_spec;
+} replacement_field;
+
+/**
+ * @brief Parse one replacement field and resolve its argument index.
+ *
+ * @param text Complete NUL-terminated interpolation string.
+ * @param length Byte length of @p text.
+ * @param position In/out cursor; initially points just after '{' and is
+ *                 advanced to the byte following the matching '}'.
+ * @param automatic_index In/out index used by automatic fields.
+ * @param mode In/out indexing mode; explicit and automatic fields may not mix.
+ * @param argc Number of available arguments.
+ * @param field Receives the resolved argument index and bounded format spec.
+ * @return FORMAT_OK, FORMAT_INVALID_SPEC, FORMAT_RANGE_ERROR, or
+ *         FORMAT_MISSING_ARGUMENT.
+ */
+static format_error parse_replacement_field(
+    const char *text, size_t length, size_t *position,
+    size_t *automatic_index, indexing_mode *mode, size_t argc,
+    replacement_field *field)
+{
+    size_t start = *position;
+    size_t end, spec_start, argument_index = 0;
+    int explicit_index = 0;
+
+    while (*position < length && text[*position] != '}') {
+        if (text[*position] == '{')
+            return FORMAT_INVALID_SPEC;
+        ++*position;
+    }
+    if (*position == length)
+        return FORMAT_INVALID_SPEC;
+
+    end = (*position)++;
+    spec_start = start;
+    while (spec_start < end && text[spec_start] >= '0' &&
+           text[spec_start] <= '9') {
+        unsigned int digit = (unsigned int)(text[spec_start] - '0');
+        if (argument_index > (SIZE_MAX - digit) / 10)
+            return FORMAT_RANGE_ERROR;
+        argument_index = argument_index * 10 + digit;
+        explicit_index = 1;
+        ++spec_start;
+    }
+
+    if (spec_start < end && text[spec_start] == ':') {
+        ++spec_start;
+    } else if (spec_start != end) {
+        return FORMAT_INVALID_SPEC;
+    }
+
+    if (explicit_index) {
+        if (*mode == INDEXING_AUTOMATIC)
+            return FORMAT_INVALID_SPEC;
+        *mode = INDEXING_EXPLICIT;
+    } else {
+        if (*mode == INDEXING_EXPLICIT)
+            return FORMAT_INVALID_SPEC;
+        *mode = INDEXING_AUTOMATIC;
+        argument_index = (*automatic_index)++;
+    }
+
+    if (argument_index >= argc)
+        return FORMAT_MISSING_ARGUMENT;
+
+    field->argument_index = argument_index;
+    field->format_spec.begin = text + spec_start;
+    field->format_spec.end = text + end;
+    return FORMAT_OK;
+}
+
+/**
+ * @brief Interpolate replacement fields and emit literal text.
+ *
+ * This routine handles the outer scan and output accounting. Parsing a
+ * replacement field, including positional-index rules, is delegated to
+ * parse_replacement_field(); argument conversion is delegated to the
+ * single-argument formatter.
+ */
 format_error fmt_print_interpolate_with_options(
     format_stream *stream, const char *text, size_t argc,
     const format_argument *argv, const format_options *options,
@@ -72,7 +164,7 @@ format_error fmt_print_interpolate_with_options(
     counting_stream c;
     format_stream out;
     size_t i = 0, len, auto_index = 0;
-    int mode = 0; /* 1 automatic, 2 explicit */
+    indexing_mode mode = INDEXING_UNSET;
     format_error e = FORMAT_OK;
     format_locale_context locale;
     format_options resolved_options;
@@ -115,45 +207,17 @@ format_error fmt_print_interpolate_with_options(
         if (text[i] == '}') { e = FORMAT_INVALID_SPEC; break; }
 
         {
-            size_t field = ++i, end, pos = 0, spec_start;
-            int explicit_pos = 0;
-            sized_string spec;
-            while (i < len && text[i] != '}') {
-                if (text[i] == '{') { e = FORMAT_INVALID_SPEC; break; }
-                ++i;
-            }
-            if (e != FORMAT_OK) break;
-            if (i == len) { e = FORMAT_INVALID_SPEC; break; }
-            end = i++;
-            spec_start = field;
-            while (spec_start < end && text[spec_start] >= '0' &&
-                   text[spec_start] <= '9') {
-                unsigned int d = (unsigned int)(text[spec_start] - '0');
-                if (pos > (SIZE_MAX - d) / 10) {
-                    e = FORMAT_RANGE_ERROR; break;
-                }
-                pos = pos * 10 + d;
-                explicit_pos = 1;
-                ++spec_start;
-            }
-            if (e != FORMAT_OK) break;
-            if (spec_start < end && text[spec_start] == ':') ++spec_start;
-            else if (spec_start != end) { e = FORMAT_INVALID_SPEC; break; }
-
-            if (explicit_pos) {
-                if (mode == 1) { e = FORMAT_INVALID_SPEC; break; }
-                mode = 2;
-            } else {
-                if (mode == 2) { e = FORMAT_INVALID_SPEC; break; }
-                mode = 1;
-                pos = auto_index++;
-            }
-            if (pos >= argc) { e = FORMAT_MISSING_ARGUMENT; break; }
-            spec.begin = text + spec_start;
-            spec.end = text + end;
+            replacement_field field;
+            ++i;
+            e = parse_replacement_field(text, len, &i, &auto_index,
+                                        &mode, argc, &field);
+            if (e != FORMAT_OK)
+                break;
             e = en_em_format_one_argument_with_options(
-                &out, spec, &argv[pos], &locale, &resolved_options);
-            if (e != FORMAT_OK) break;
+                &out, field.format_spec, &argv[field.argument_index],
+                &locale, &resolved_options);
+            if (e != FORMAT_OK)
+                break;
         }
     }
     format_locale_context_destroy(&locale);
