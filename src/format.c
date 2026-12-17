@@ -952,63 +952,110 @@ static format_error prepare_character_reset(
 
     return FORMAT_OK;
 }
-/** @brief Format a sized string with character-aware precision, alignment, fill, and any required encoding reset sequence. */
-
-static format_error format_string(format_stream *stream, sized_string value,
-                                  const parsed_spec *spec,
-                                  const format_options *options)
+/**
+ * @brief Measure the prefix of a string that satisfies the precision limit.
+ *
+ * The function counts formatter character units, not terminal columns or
+ * grapheme clusters. It also advances the encoding states needed to finish
+ * the emitted prefix: locale mode uses a decode/re-encode state, while custom
+ * mode retains the state produced by the boundary callback.
+ *
+ * @param value Input byte range.
+ * @param spec Parsed field specification.
+ * @param options Resolved character-encoding policy.
+ * @param emit_length Receives the number of input bytes to emit.
+ * @param characters Receives the number of character units in that prefix.
+ * @param reset_state Receives the state to pass to
+ *                    prepare_character_reset().
+ * @return FORMAT_OK on success, or an encoding/range error.
+ */
+static format_error measure_string_prefix(
+    sized_string value, const parsed_spec *spec,
+    const format_options *options, size_t *emit_length,
+    size_t *characters, mbstate_t *reset_state)
 {
-    size_t length, emit_length = 0, characters = 0, padding;
-    size_t left = 0, right = 0;
-    alignment align = spec->align;
-    mbstate_t state;
+    size_t length, offset = 0, count = 0;
+    mbstate_t input_state;
     mbstate_t output_state;
-    char locale_reset[MB_LEN_MAX];
-    sized_string reset_sequence;
-    format_error error;
 
     if (value.begin == NULL || value.end == NULL || value.end < value.begin)
         return FORMAT_RANGE_ERROR;
+
     length = (size_t)(value.end - value.begin);
-    memset(&state, 0, sizeof state);
+    memset(&input_state, 0, sizeof input_state);
     memset(&output_state, 0, sizeof output_state);
 
-    /* Stateful encodings must be traversed even without width/precision,
-     * so their final shift state can be reset before subsequent output.
-     * UTF-8 is also validated whenever the complete string is emitted.
+    /*
+     * Stateful encodings must be traversed even without width or precision,
+     * so the final shift state can be reset before subsequent output. UTF-8
+     * is also validated whenever the complete string is emitted.
      */
     if (spec->has_precision || spec->width != 0 ||
         options->encoding == FORMAT_ENCODING_UTF8 ||
         options->encoding == FORMAT_ENCODING_LOCALE ||
         (options->encoding == FORMAT_ENCODING_CUSTOM &&
          options->finish_character != NULL)) {
-        while (emit_length < length &&
-               (!spec->has_precision || characters < spec->precision)) {
+        while (offset < length &&
+               (!spec->has_precision || count < spec->precision)) {
             size_t consumed;
             wchar_t decoded = 0;
-            error = next_character_length(
-                options, value.begin + emit_length, length - emit_length,
-                &consumed, &state,
+            format_error error = next_character_length(
+                options, value.begin + offset, length - offset, &consumed,
+                &input_state,
                 options->encoding == FORMAT_ENCODING_LOCALE ? &decoded : NULL);
+
             if (error != FORMAT_OK)
                 return error;
+
             if (options->encoding == FORMAT_ENCODING_LOCALE) {
                 char encoded[MB_LEN_MAX];
-                if (format_wcrtomb(encoded, decoded, &output_state) == (size_t)-1)
+                if (format_wcrtomb(encoded, decoded, &output_state) ==
+                    (size_t)-1)
                     return FORMAT_ENCODING_ERROR;
             }
-            emit_length += consumed;
-            ++characters;
+
+            offset += consumed;
+            ++count;
         }
     } else {
-        emit_length = length;
-        characters = length;
+        offset = length;
+        count = length;
     }
 
-    error = prepare_character_reset(
-        options,
-        options->encoding == FORMAT_ENCODING_LOCALE ? &output_state : &state,
-        locale_reset, &reset_sequence);
+    *emit_length = offset;
+    *characters = count;
+    *reset_state = options->encoding == FORMAT_ENCODING_LOCALE
+                       ? output_state
+                       : input_state;
+    return FORMAT_OK;
+}
+
+/**
+ * @brief Format a sized string with character-aware precision and alignment.
+ *
+ * The selected prefix is emitted as its original bytes. For stateful
+ * encodings, the required shift-reset sequence is emitted immediately after
+ * that prefix and before any right-side fill.
+ */
+static format_error format_string(format_stream *stream, sized_string value,
+                                  const parsed_spec *spec,
+                                  const format_options *options)
+{
+    size_t emit_length, characters, padding;
+    size_t left = 0, right = 0;
+    alignment align = spec->align;
+    mbstate_t reset_state;
+    char locale_reset[MB_LEN_MAX];
+    sized_string reset_sequence;
+    format_error error;
+
+    error = measure_string_prefix(value, spec, options, &emit_length,
+                                  &characters, &reset_state);
+    if (error != FORMAT_OK)
+        return error;
+
+    error = prepare_character_reset(options, &reset_state, locale_reset,
+                                    &reset_sequence);
     if (error != FORMAT_OK)
         return error;
 
