@@ -965,8 +965,10 @@ static format_error prepare_character_reset(
  * @param options Resolved character-encoding policy.
  * @param emit_length Receives the number of input bytes to emit.
  * @param characters Receives the number of character units in that prefix.
+ * @param input_state Caller-owned state passed to every boundary callback.
+ *                    Its address is preserved for the custom finalizer.
  * @param reset_state Receives the state to pass to
- *                    prepare_character_reset().
+ *                    prepare_character_reset() for non-custom encodings.
  * @return FORMAT_OK on success, or an encoding/range error.
  */
 static format_error measure_string_prefix(
@@ -1057,7 +1059,9 @@ static format_error format_string(format_stream *stream, sized_string value,
 
     error = prepare_character_reset(
         options,
-        options->encoding == FORMAT_ENCODING_CUSTOM ? &input_state : &reset_state,
+        options->encoding == FORMAT_ENCODING_CUSTOM
+            ? &input_state
+            : &reset_state,
         locale_reset, &reset_sequence);
     if (error != FORMAT_OK)
         return error;
