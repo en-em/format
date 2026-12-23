@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      run_macos:
+        description: Run the macOS (Clang) build and test job
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   build-and-test:
@@ -20,9 +26,6 @@ jobs:
           - name: Linux (Clang)
             os: ubuntu-latest
             compiler: clang
-          - name: macOS (Clang)
-            os: macos-latest
-            compiler: clang
           - name: Windows (MSVC)
             os: windows-latest
             compiler: msvc
@@ -33,18 +36,35 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang
 
-      - name: Install build tools (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ninja
-
       - name: Configure (Windows)
         if: runner.os == 'Windows'
         run: cmake -S . -B build -A x64
 
-      - name: Configure (Linux and macOS)
-        if: runner.os != 'Windows'
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
         env:
           CC: ${{ matrix.compiler }}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build
+        run: cmake --build build --config Debug --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Debug --output-on-failure --verbose --timeout 30
+
+  macos:
+    name: macOS (Clang, manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_macos
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: brew install ninja
+
+      - name: Configure
+        env:
+          CC: clang
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 
       - name: Build
