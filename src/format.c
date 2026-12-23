@@ -972,17 +972,17 @@ static format_error prepare_character_reset(
 static format_error measure_string_prefix(
     sized_string value, const parsed_spec *spec,
     const format_options *options, size_t *emit_length,
-    size_t *characters, mbstate_t *reset_state)
+    size_t *characters, mbstate_t *input_state,
+    mbstate_t *reset_state)
 {
     size_t length, offset = 0, count = 0;
-    mbstate_t input_state;
     mbstate_t output_state;
 
     if (value.begin == NULL || value.end == NULL || value.end < value.begin)
         return FORMAT_RANGE_ERROR;
 
     length = (size_t)(value.end - value.begin);
-    memset(&input_state, 0, sizeof input_state);
+    memset(input_state, 0, sizeof *input_state);
     memset(&output_state, 0, sizeof output_state);
 
     /*
@@ -1001,7 +1001,7 @@ static format_error measure_string_prefix(
             wchar_t decoded = 0;
             format_error error = next_character_length(
                 options, value.begin + offset, length - offset, &consumed,
-                &input_state,
+                input_state,
                 options->encoding == FORMAT_ENCODING_LOCALE ? &decoded : NULL);
 
             if (error != FORMAT_OK)
@@ -1026,7 +1026,7 @@ static format_error measure_string_prefix(
     *characters = count;
     *reset_state = options->encoding == FORMAT_ENCODING_LOCALE
                        ? output_state
-                       : input_state;
+                       : *input_state;
     return FORMAT_OK;
 }
 
@@ -1044,18 +1044,21 @@ static format_error format_string(format_stream *stream, sized_string value,
     size_t emit_length, characters, padding;
     size_t left = 0, right = 0;
     alignment align = spec->align;
+    mbstate_t input_state;
     mbstate_t reset_state;
     char locale_reset[MB_LEN_MAX];
     sized_string reset_sequence;
     format_error error;
 
     error = measure_string_prefix(value, spec, options, &emit_length,
-                                  &characters, &reset_state);
+                                  &characters, &input_state, &reset_state);
     if (error != FORMAT_OK)
         return error;
 
-    error = prepare_character_reset(options, &reset_state, locale_reset,
-                                    &reset_sequence);
+    error = prepare_character_reset(
+        options,
+        options->encoding == FORMAT_ENCODING_CUSTOM ? &input_state : &reset_state,
+        locale_reset, &reset_sequence);
     if (error != FORMAT_OK)
         return error;
 
