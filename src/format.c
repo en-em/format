@@ -1309,8 +1309,80 @@ static int float_mantissa_is_zero(const char *text, size_t length)
     }
     return saw_digit;
 }
-/** @brief Convert and format a floating-point argument, applying precision, presentation, sign, grouping, and field layout. */
+/**
+ * @brief Components of a converted floating-point representation.
+ */
+typedef struct float_parts {
+    const char *prefix;
+    size_t prefix_length;
+    const char *body;
+    size_t body_length;
+} float_parts;
 
+/**
+ * @brief Normalize converted floating-point text and separate its prefix.
+ *
+ * Applies the requested negative-zero normalization, separates a leading
+ * sign into a prefix, and appends the percent suffix for '%' presentation.
+ * The body remains a view into @p buffer; no allocation is performed.
+ *
+ * @param buffer Mutable conversion buffer, including its terminating NUL.
+ * @param capacity Size of @p buffer in bytes.
+ * @param converted_length Number of converted bytes, excluding the NUL.
+ * @param spec Parsed presentation options.
+ * @param sign_storage One-byte storage for a separated sign.
+ * @param parts Receives prefix/body views and their byte lengths.
+ * @return FORMAT_OK, or FORMAT_RANGE_ERROR if the suffix cannot fit.
+ */
+static format_error prepare_float_parts(
+    char *buffer, size_t capacity, size_t converted_length,
+    const parsed_spec *spec, char sign_storage[1], float_parts *parts)
+{
+    const char *body = buffer;
+    size_t body_length = converted_length;
+
+    parts->prefix = "";
+    parts->prefix_length = 0;
+
+    if (spec->z && body_length > 1 && buffer[0] == '-' &&
+        float_mantissa_is_zero(buffer + 1, body_length - 1)) {
+        if (spec->sign == '+' || spec->sign == ' ') {
+            buffer[0] = spec->sign;
+        } else {
+            memmove(buffer, buffer + 1, body_length);
+            --body_length;
+        }
+    }
+
+    if (body_length != 0 &&
+        (buffer[0] == '-' || buffer[0] == '+' || buffer[0] == ' ')) {
+        sign_storage[0] = buffer[0];
+        body = buffer + 1;
+        --body_length;
+        parts->prefix = sign_storage;
+        parts->prefix_length = 1;
+    }
+
+    if (spec->type == '%') {
+        size_t offset = (size_t)(body - buffer);
+        if (offset >= capacity || body_length >= capacity - offset - 1)
+            return FORMAT_RANGE_ERROR;
+        buffer[offset + body_length] = '%';
+        ++body_length;
+    }
+
+    parts->body = body;
+    parts->body_length = body_length;
+    return FORMAT_OK;
+}
+
+/**
+ * @brief Convert and format a floating-point argument.
+ *
+ * Conversion is performed in the C numeric locale. The resulting text is
+ * then split into sign and body components before locale-specific grouping
+ * and field layout are applied.
+ */
 static format_error format_float(format_stream *stream,
                                  const format_argument *argument,
                                  const parsed_spec *spec,
@@ -1319,24 +1391,21 @@ static format_error format_float(format_stream *stream,
 {
     char buffer[FORMAT_FLOAT_BUFFER_SIZE];
     char format_text[8];
-    char prefix[1];
-    const char *body = buffer;
-    size_t format_length = 0, body_length;
-    size_t precision;
+    char sign_storage[1];
+    float_parts parts;
+    size_t format_length = 0, precision;
     int locale_mode = spec->type == 'n';
     char conversion = (spec->type == '\0' || locale_mode) ? 'g' : spec->type;
     int result;
     long double value = argument->value.floating;
+    format_error error;
 
     if (conversion == '%') {
         value *= 100.0L;
         conversion = 'f';
     }
 
-    if (spec->has_precision)
-        precision = spec->precision;
-    else
-        precision = 6;
+    precision = spec->has_precision ? spec->precision : 6;
 
     /* printf takes precision as int, and the intermediate output is bounded. */
     if (precision > (size_t)INT_MAX ||
@@ -1361,63 +1430,42 @@ static format_error format_float(format_stream *stream,
     if (result < 0 || (size_t)result >= sizeof buffer)
         return FORMAT_RANGE_ERROR;
 
-    body_length = (size_t)result;
-    if (spec->z && body_length > 1 && buffer[0] == '-' &&
-        float_mantissa_is_zero(buffer + 1, body_length - 1)) {
-        if (spec->sign == '+' || spec->sign == ' ') {
-            buffer[0] = spec->sign;
-        } else {
-            memmove(buffer, buffer + 1, body_length);
-            --result;
-            --body_length;
-        }
-    }
-    if (body_length != 0 &&
-        (buffer[0] == '-' || buffer[0] == '+' || buffer[0] == ' ')) {
-        prefix[0] = buffer[0];
-        ++body;
-        --body_length;
-    }
-
-    if (spec->type == '%') {
-        if ((size_t)(body - buffer) + body_length + 1 >= sizeof buffer)
-            return FORMAT_RANGE_ERROR;
-        buffer[(size_t)(body - buffer) + body_length] = '%';
-        ++body_length;
-    }
+    error = prepare_float_parts(buffer, sizeof buffer, (size_t)result,
+                                spec, sign_storage, &parts);
+    if (error != FORMAT_OK)
+        return error;
 
     if (locale_mode) {
         size_t integral_length = 0;
         if (spec->grouping != '\0')
             return FORMAT_TYPE_MISMATCH;
-        while (integral_length < body_length &&
-               body[integral_length] >= '0' &&
-               body[integral_length] <= '9')
+        while (integral_length < parts.body_length &&
+               parts.body[integral_length] >= '0' &&
+               parts.body[integral_length] <= '9')
             ++integral_length;
         if (integral_length != 0)
             return emit_locale_numeric(
-                stream, body == buffer ? "" : prefix,
-                body == buffer ? 0 : 1, 0, body, integral_length,
-                body + integral_length, body_length - integral_length, 1,
-                locale, options, spec, 1);
+                stream, parts.prefix, parts.prefix_length, 0, parts.body,
+                integral_length, parts.body + integral_length,
+                parts.body_length - integral_length, 1, locale, options,
+                spec, 1);
     }
 
     if (spec->grouping != '\0') {
         size_t integral_length = 0;
-        while (integral_length < body_length &&
-               body[integral_length] >= '0' &&
-               body[integral_length] <= '9')
+        while (integral_length < parts.body_length &&
+               parts.body[integral_length] >= '0' &&
+               parts.body[integral_length] <= '9')
             ++integral_length;
         if (integral_length != 0)
-            return emit_grouped_float(stream,
-                                      body == buffer ? "" : prefix,
-                                      body == buffer ? 0 : 1,
-                                      body, body_length, integral_length,
+            return emit_grouped_float(stream, parts.prefix,
+                                      parts.prefix_length, parts.body,
+                                      parts.body_length, integral_length,
                                       spec);
     }
 
-    return emit_field(stream, body == buffer ? "" : prefix,
-                      body == buffer ? 0 : 1, body, body_length, spec, 1);
+    return emit_field(stream, parts.prefix, parts.prefix_length, parts.body,
+                      parts.body_length, spec, 1);
 }
 /** @brief Format one tagged argument using an explicit locale context and character-encoding options. */
 
